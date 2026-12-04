@@ -594,10 +594,9 @@ export async function updateDumpReportStatus(
       return null;
     }
 
-    if (
-      report.status === "deleted" ||
-      report.status === "expired"
-    ) {
+    // "expired" bukan status dump_reports.
+    // Masa berlaku diperiksa saat proses download.
+    if (report.status === "deleted") {
       await client.query("ROLLBACK");
       return null;
     }
