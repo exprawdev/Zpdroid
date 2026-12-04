@@ -1,0 +1,53 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: zpdroid-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: zpdroid
+      POSTGRES_USER: zpdroid_user
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-CHANGE_THIS_LOCAL_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - zpdroid_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U zpdroid_user -d zpdroid
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - zpdroid-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: zpdroid-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+    ports:
+      - "6379:6379"
+    volumes:
+      - zpdroid_redis_data:/data
+    healthcheck:
+      test:
+        - CMD
+        - redis-cli
+        - ping
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - zpdroid-network
+
+volumes:
+  zpdroid_postgres_data:
+  zpdroid_redis_data:
+
+networks:
+  zpdroid-network:
+    driver: bridge
