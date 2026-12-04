@@ -60,9 +60,9 @@ const UUID_PATTERN =
 const PAIRING_CODE_LENGTH = 8;
 const PAIRING_EXPIRY_MINUTES = 5;
 
-function hashCode(code: string): string {
+function hashCode(value: string): string {
   return createHash("sha256")
-    .update(code)
+    .update(value)
     .digest("hex");
 }
 
@@ -237,9 +237,8 @@ export async function registerPairingRoutes(
 
   // =====================================================
   // CLAIM PAIRING CODE
-  // ZCDROID: mengirim kode untuk meminta pairing
-  // Token klaim diberikan satu kali kepada Child.
-  // Perangkat belum aktif sampai disetujui pemilik.
+  // ZCDROID: meminta pairing menggunakan kode
+  // Claim token hanya dikirim satu kali kepada Child.
   // =====================================================
 
   app.post<{ Body: ClaimPairingBody }>(
@@ -300,8 +299,6 @@ export async function registerPairingRoutes(
         );
       }
 
-      // Token hanya diberikan kepada perangkat Child.
-      // Backend hanya menyimpan hash token.
       const claimToken = generateClaimToken();
       const claimTokenHash = hashCode(claimToken);
 
@@ -433,8 +430,6 @@ export async function registerPairingRoutes(
           );
         }
 
-        // Simpan hash token klaim pada sesi pairing.
-        // Token asli tidak disimpan di database.
         await client.query(
           `
             UPDATE pairing_sessions
@@ -521,17 +516,13 @@ export async function registerPairingRoutes(
             "Permintaan pairing berhasil dikirim. Menunggu persetujuan pemilik akun.",
           data: {
             pairingSessionId: session.id,
-
-            // Rahasia: hanya dikirim sekali ke Child.
             claimToken,
-
             device: {
               id: device.id,
               deviceName: device.device_name,
               platform: device.platform,
               appVersion: device.app_version
             },
-
             status: "pending"
           }
         });
@@ -580,9 +571,11 @@ export async function registerPairingRoutes(
       }
 
       const result =
-        await database.query<PairingSessionRow & {
-          device_name: string | null;
-        }>(
+        await database.query<
+          PairingSessionRow & {
+            device_name: string | null;
+          }
+        >(
           `
             SELECT
               p.id,
@@ -980,6 +973,226 @@ export async function registerPairingRoutes(
         success: true,
         message: "Sesi pairing berhasil dibatalkan"
       };
+    }
+  );
+
+  // =====================================================
+  // EXCHANGE CLAIM TOKEN FOR DEVICE CREDENTIAL
+  // ZCDROID: mengambil kredensial setelah disetujui
+  // Kredensial hanya dapat diterbitkan satu kali.
+  // =====================================================
+
+  app.post<{
+    Body: {
+      claimToken: string;
+    };
+  }>(
+    `${prefix}/credential`,
+    {
+      config: {
+        rateLimit: {
+          max: 5,
+          timeWindow: "1 minute"
+        }
+      }
+    },
+    async (request, reply) => {
+      const claimToken = request.body?.claimToken;
+
+      if (
+        typeof claimToken !== "string" ||
+        !/^[a-f0-9]{64}$/i.test(claimToken)
+      ) {
+        return reply.code(400).send(
+          errorResponse(
+            "INVALID_CLAIM_TOKEN",
+            "Token klaim tidak valid"
+          )
+        );
+      }
+
+      const claimTokenHash = hashCode(claimToken);
+      const deviceCredential = generateDeviceCode();
+      const credentialHash = hashCode(deviceCredential);
+
+      const client = await database.connect();
+
+      try {
+        await client.query("BEGIN");
+
+        const result =
+          await client.query<{
+            id: string;
+            user_id: string;
+            device_id: string | null;
+            status: string;
+            expires_at: Date;
+            credential_issued_at: Date | null;
+          }>(
+            `
+              SELECT
+                id,
+                user_id,
+                device_id,
+                status,
+                expires_at,
+                credential_issued_at
+              FROM pairing_sessions
+              WHERE claim_token_hash = $1
+              FOR UPDATE
+            `,
+            [claimTokenHash]
+          );
+
+        const session = result.rows[0];
+
+        if (!session) {
+          await client.query("ROLLBACK");
+
+          return reply.code(401).send(
+            errorResponse(
+              "CLAIM_TOKEN_NOT_FOUND",
+              "Token klaim tidak ditemukan"
+            )
+          );
+        }
+
+        if (session.status !== "approved") {
+          await client.query("ROLLBACK");
+
+          return reply.code(403).send(
+            errorResponse(
+              "PAIRING_NOT_APPROVED",
+              "Pemilik akun belum menyetujui pairing"
+            )
+          );
+        }
+
+        if (
+          session.expires_at.getTime() <= Date.now()
+        ) {
+          await client.query("ROLLBACK");
+
+          return reply.code(410).send(
+            errorResponse(
+              "CLAIM_TOKEN_EXPIRED",
+              "Token klaim sudah kedaluwarsa"
+            )
+          );
+        }
+
+        if (
+          !session.device_id ||
+          session.credential_issued_at
+        ) {
+          await client.query("ROLLBACK");
+
+          return reply.code(409).send(
+            errorResponse(
+              "CREDENTIAL_ALREADY_ISSUED",
+              "Kredensial sudah diterbitkan atau sesi tidak valid"
+            )
+          );
+        }
+
+        const deviceResult = await client.query(
+          `
+            SELECT id
+            FROM devices
+            WHERE id = $1
+              AND user_id = $2
+              AND is_paired = TRUE
+            FOR UPDATE
+          `,
+          [
+            session.device_id,
+            session.user_id
+          ]
+        );
+
+        if (deviceResult.rowCount !== 1) {
+          await client.query("ROLLBACK");
+
+          return reply.code(403).send(
+            errorResponse(
+              "DEVICE_NOT_APPROVED",
+              "Perangkat belum disetujui"
+            )
+          );
+        }
+
+        await client.query(
+          `
+            INSERT INTO device_credentials (
+              device_id,
+              credential_hash
+            )
+            VALUES ($1, $2)
+          `,
+          [
+            session.device_id,
+            credentialHash
+          ]
+        );
+
+        const updateResult = await client.query(
+          `
+            UPDATE pairing_sessions
+            SET credential_issued_at = NOW()
+            WHERE id = $1
+              AND credential_issued_at IS NULL
+          `,
+          [session.id]
+        );
+
+        if (updateResult.rowCount !== 1) {
+          throw new Error(
+            "Device credential issuance state changed unexpectedly"
+          );
+        }
+
+        await client.query(
+          `
+            INSERT INTO security_audit_logs (
+              user_id,
+              device_id,
+              event_type,
+              event_status,
+              description
+            )
+            VALUES (
+              $1,
+              $2,
+              'device.credential_issued',
+              'success',
+              'Kredensial autentikasi perangkat diterbitkan'
+            )
+          `,
+          [
+            session.user_id,
+            session.device_id
+          ]
+        );
+
+        await client.query("COMMIT");
+
+        return reply.code(200).send({
+          success: true,
+          data: {
+            deviceId: session.device_id,
+            deviceCredential,
+            credentialType: "Bearer"
+          }
+        });
+      } catch (error) {
+        await client.query("ROLLBACK").catch(
+          () => undefined
+        );
+
+        throw error;
+      } finally {
+        client.release();
+      }
     }
   );
 }
