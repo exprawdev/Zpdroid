@@ -1,48 +1,46 @@
 
 import Fastify, {
-  type FastifyInstance
+  type FastifyInstance,
+  type FastifyServerOptions
 } from "fastify";
 
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 
+import { env } from "./config/env.js";
+
 export interface AppOptions {
-  logger?: boolean;
+  logger?: FastifyServerOptions["logger"];
 }
 
 export async function buildApp(
   options: AppOptions = {}
 ): Promise<FastifyInstance> {
-  const apiPrefix = process.env.API_PREFIX ?? "/api/v1";
-
-  const allowedOrigins = (
-    process.env.CORS_ORIGIN ?? "http://localhost:8080"
-  )
-    .split(",")
-    .map((origin) => origin.trim())
-    .filter(Boolean);
-
   const app = Fastify({
-    logger: options.logger ?? true,
+    logger:
+      options.logger ??
+      {
+        level: env.LOG_LEVEL,
+        redact: [
+          "req.headers.authorization",
+          "req.headers.cookie",
+          "password",
+          "token",
+          "refreshToken",
+          "accessToken",
+          "secret"
+        ]
+      },
     trustProxy: false,
-    requestIdHeader: "x-request-id",
-    bodyLimit: 1024 * 1024,
-    disableRequestLogging: false
+    bodyLimit: env.MAX_UPLOAD_SIZE_MB * 1024 * 1024
   });
 
   await app.register(helmet);
 
   await app.register(cors, {
-    origin: allowedOrigins,
-    credentials: true,
-    methods: [
-      "GET",
-      "POST",
-      "PUT",
-      "PATCH",
-      "DELETE"
-    ]
+    origin: env.CORS_ORIGIN.split(",").map((origin) => origin.trim()),
+    credentials: true
   });
 
   await app.register(rateLimit, {
@@ -52,16 +50,17 @@ export async function buildApp(
 
   app.get("/health", async () => ({
     success: true,
-    application: "ZPDROID",
-    status: "healthy",
-    timestamp: new Date().toISOString()
+    service: env.APP_NAME,
+    version: env.APP_VERSION,
+    status: "healthy"
   }));
 
-  app.get(`${apiPrefix}/health`, async () => ({
+  app.get(`${env.API_PREFIX}/health`, async () => ({
     success: true,
-    application: "ZPDROID",
+    service: env.APP_NAME,
+    version: env.APP_VERSION,
     status: "healthy",
-    timestamp: new Date().toISOString()
+    environment: env.NODE_ENV
   }));
 
   app.setNotFoundHandler(async (request, reply) => {
@@ -71,15 +70,12 @@ export async function buildApp(
         code: "ROUTE_NOT_FOUND",
         message: "Endpoint tidak ditemukan"
       },
-      requestId: request.id
+      path: request.url
     });
   });
 
   app.setErrorHandler((error, request, reply) => {
-    request.log.error(
-      { err: error },
-      "Request processing failed"
-    );
+    request.log.error({ err: error }, "Request failed");
 
     const statusCode =
       error.statusCode && error.statusCode >= 400
@@ -89,14 +85,12 @@ export async function buildApp(
     return reply.code(statusCode).send({
       success: false,
       error: {
-        code: statusCode === 500
-          ? "INTERNAL_SERVER_ERROR"
-          : "REQUEST_ERROR",
-        message: statusCode === 500
-          ? "Terjadi kesalahan pada server"
-          : error.message
-      },
-      requestId: request.id
+        code: statusCode >= 500 ? "INTERNAL_SERVER_ERROR" : "REQUEST_ERROR",
+        message:
+          statusCode >= 500
+            ? "Terjadi kesalahan pada server"
+            : error.message
+      }
     });
   });
 
