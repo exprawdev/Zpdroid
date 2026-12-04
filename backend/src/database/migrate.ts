@@ -10,6 +10,7 @@ import { initialSchema } from "./migrations/001_initial_schema.js";
 import { locationGeofenceSchema } from "./migrations/002_location_geofence.js";
 import { mediaSessionsSchema } from "./migrations/003_media_sessions.js";
 import { dumpSystemSchema } from "./migrations/004_dump_system.js";
+import { notificationsSharedTextSchema } from "./migrations/005_notifications_shared_text.js";
 
 interface Migration {
   id: string;
@@ -21,7 +22,8 @@ const migrations: Migration[] = [
   initialSchema,
   locationGeofenceSchema,
   mediaSessionsSchema,
-  dumpSystemSchema
+  dumpSystemSchema,
+  notificationsSharedTextSchema
 ];
 
 async function runMigrations(): Promise<void> {
@@ -73,6 +75,8 @@ async function runMigrations(): Promise<void> {
         throw error;
       }
     }
+
+    console.info("All migrations completed successfully.");
   } finally {
     client.release();
   }
@@ -81,16 +85,8 @@ async function runMigrations(): Promise<void> {
 async function main(): Promise<void> {
   try {
     await runMigrations();
-
-    console.info(
-      "All ZPDROID database migrations completed."
-    );
   } catch (error) {
-    console.error(
-      "ZPDROID database migration failed:",
-      error
-    );
-
+    console.error("Database migration failed:", error);
     process.exitCode = 1;
   } finally {
     await closeDatabase();
