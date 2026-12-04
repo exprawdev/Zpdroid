@@ -33,6 +33,10 @@ import {
 } from "./modules/devices/device_location_query.js";
 
 import {
+  registerGeofenceRoutes
+} from "./modules/devices/geofences.js";
+
+import {
   registerPairingRoutes
 } from "./modules/pairing/pairing.js";
 
@@ -149,6 +153,9 @@ export async function buildApp(
 
   // PARENT DEVICE LOCATION QUERIES
   await registerDeviceLocationQueryRoutes(app);
+
+  // GEOFENCE MANAGEMENT
+  await registerGeofenceRoutes(app);
 
   // DEVICE PAIRING
   await registerPairingRoutes(app);
