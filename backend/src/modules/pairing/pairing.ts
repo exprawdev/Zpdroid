@@ -76,6 +76,10 @@ function generateDeviceCode(): string {
   return randomBytes(32).toString("hex");
 }
 
+function generateClaimToken(): string {
+  return randomBytes(32).toString("hex");
+}
+
 function validateDeviceName(
   value: unknown
 ): string | null {
@@ -234,7 +238,8 @@ export async function registerPairingRoutes(
   // =====================================================
   // CLAIM PAIRING CODE
   // ZCDROID: mengirim kode untuk meminta pairing
-  // Belum mengaktifkan perangkat.
+  // Token klaim diberikan satu kali kepada Child.
+  // Perangkat belum aktif sampai disetujui pemilik.
   // =====================================================
 
   app.post<{ Body: ClaimPairingBody }>(
@@ -294,6 +299,11 @@ export async function registerPairingRoutes(
           )
         );
       }
+
+      // Token hanya diberikan kepada perangkat Child.
+      // Backend hanya menyimpan hash token.
+      const claimToken = generateClaimToken();
+      const claimTokenHash = hashCode(claimToken);
 
       const client = await database.connect();
 
@@ -423,6 +433,22 @@ export async function registerPairingRoutes(
           );
         }
 
+        // Simpan hash token klaim pada sesi pairing.
+        // Token asli tidak disimpan di database.
+        await client.query(
+          `
+            UPDATE pairing_sessions
+            SET claim_token_hash = $1
+            WHERE id = $2
+              AND status = 'pending'
+              AND device_id IS NULL
+          `,
+          [
+            claimTokenHash,
+            session.id
+          ]
+        );
+
         await client.query(
           `
             UPDATE pairing_sessions
@@ -495,12 +521,17 @@ export async function registerPairingRoutes(
             "Permintaan pairing berhasil dikirim. Menunggu persetujuan pemilik akun.",
           data: {
             pairingSessionId: session.id,
+
+            // Rahasia: hanya dikirim sekali ke Child.
+            claimToken,
+
             device: {
               id: device.id,
               deviceName: device.device_name,
               platform: device.platform,
               appVersion: device.app_version
             },
+
             status: "pending"
           }
         });
