@@ -21,6 +21,7 @@ import { refreshTokenHistorySchema } from "./migrations/012_refresh_token_histor
 import { deviceCredentialsSchema } from "./migrations/013_device_credentials.js";
 import { pairingCredentialHandoffSchema } from "./migrations/014_pairing_credential_handoff.js";
 import { geofenceEventPaginationIndexSchema } from "./migrations/015_geofence_event_pagination_index.js";
+import { deviceLocationPaginationIndexSchema } from "./migrations/016_device_location_pagination_index.js";
 
 interface Migration {
   id: string;
@@ -43,7 +44,8 @@ const migrations: Migration[] = [
   refreshTokenHistorySchema,
   deviceCredentialsSchema,
   pairingCredentialHandoffSchema,
-  geofenceEventPaginationIndexSchema
+  geofenceEventPaginationIndexSchema,
+  deviceLocationPaginationIndexSchema
 ];
 
 const MIGRATION_LOCK_ID = 741852963;
@@ -99,14 +101,14 @@ async function runMigrations(): Promise<void> {
 
       if ((existing.rowCount ?? 0) > 0) {
         console.info(
-          `Migration already applied: ${migration.id}`
+          \`Migration already applied: \${migration.id}\`
         );
 
         continue;
       }
 
       console.info(
-        `Running migration: ${migration.id}`
+        \`Running migration: \${migration.id}\`
       );
 
       await client.query("BEGIN");
@@ -125,7 +127,7 @@ async function runMigrations(): Promise<void> {
         await client.query("COMMIT");
 
         console.info(
-          `Migration completed: ${migration.id}`
+          \`Migration completed: \${migration.id}\`
         );
       } catch (error) {
         await client.query("ROLLBACK");
