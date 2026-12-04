@@ -14,6 +14,7 @@ import { notificationsSharedTextSchema } from "./migrations/005_notifications_sh
 import { authSessionsSecuritySchema } from "./migrations/006_auth_sessions_security.js";
 import { deviceSecurityAuditSchema } from "./migrations/007_device_security_audit.js";
 import { deviceCommandsSchema } from "./migrations/008_device_commands.js";
+import { deviceConnectionsSchema } from "./migrations/009_device_connections.js";
 
 interface Migration {
   id: string;
@@ -29,7 +30,8 @@ const migrations: Migration[] = [
   notificationsSharedTextSchema,
   authSessionsSecuritySchema,
   deviceSecurityAuditSchema,
-  deviceCommandsSchema
+  deviceCommandsSchema,
+  deviceConnectionsSchema
 ];
 
 async function runMigrations(): Promise<void> {
