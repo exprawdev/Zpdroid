@@ -7,7 +7,16 @@ import {
   it
 } from "vitest";
 
-import { randomUUID } from "node:crypto";
+import {
+  randomUUID,
+  createHash
+} from "node:crypto";
+
+function hashRefreshToken(token: string): string {
+  return createHash("sha256")
+    .update(token)
+    .digest("hex");
+}
 
 process.env.NODE_ENV = "test";
 process.env.APP_NAME = "ZPDROID";
@@ -122,12 +131,9 @@ describe("ZPDROID Authentication Integration", () => {
       `
         SELECT token_hash
         FROM auth_refresh_tokens
-        WHERE token_hash = encode(
-          digest($1, 'sha256'),
-          'hex'
-        )
+        WHERE token_hash = $1
       `,
-      [refreshToken]
+      [hashRefreshToken(refreshToken)]
     );
 
     expect(history.rowCount).toBe(1);
@@ -219,12 +225,9 @@ describe("ZPDROID Authentication Integration", () => {
       `
         SELECT token_hash
         FROM auth_refresh_tokens
-        WHERE token_hash = encode(
-          digest($1, 'sha256'),
-          'hex'
-        )
+        WHERE token_hash = $1
       `,
-      [refreshToken]
+      [hashRefreshToken(refreshToken)]
     );
 
     expect(history.rowCount).toBe(1);
@@ -262,12 +265,9 @@ describe("ZPDROID Authentication Integration", () => {
       `
         SELECT consumed_at
         FROM auth_refresh_tokens
-        WHERE token_hash = encode(
-          digest($1, 'sha256'),
-          'hex'
-        )
+        WHERE token_hash = $1
       `,
-      [previousRefreshToken]
+      [hashRefreshToken(previousRefreshToken)]
     );
 
     expect(history.rowCount).toBe(1);
