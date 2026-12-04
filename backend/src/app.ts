@@ -16,6 +16,10 @@ import {
   registerAuthenticationRoutes
 } from "./modules/authentication/authentication.js";
 
+import {
+  registerDeviceRoutes
+} from "./modules/devices/devices.js";
+
 export interface AppOptions {
   logger?: FastifyServerOptions["logger"];
 }
@@ -123,6 +127,9 @@ export async function buildApp(
 
   // AUTHENTICATION MODULE
   await registerAuthenticationRoutes(app);
+
+  // DEVICE MANAGEMENT MODULE
+  await registerDeviceRoutes(app);
 
   // NOT FOUND HANDLER
   app.setNotFoundHandler(async (_request, reply) => {
