@@ -20,6 +20,10 @@ import {
   registerDeviceRoutes
 } from "./modules/devices/devices.js";
 
+import {
+  registerPairingRoutes
+} from "./modules/pairing/pairing.js";
+
 export interface AppOptions {
   logger?: FastifyServerOptions["logger"];
 }
@@ -50,10 +54,8 @@ export async function buildApp(
     bodyLimit: env.MAX_UPLOAD_SIZE_MB * 1024 * 1024
   });
 
-  // SECURITY HEADERS
   await app.register(helmet);
 
-  // CORS
   await app.register(cors, {
     origin: env.CORS_ORIGIN.split(",").map(
       (origin) => origin.trim()
@@ -61,13 +63,11 @@ export async function buildApp(
     credentials: true
   });
 
-  // GLOBAL RATE LIMIT
   await app.register(rateLimit, {
     max: 100,
     timeWindow: "1 minute"
   });
 
-  // SERVER LIVENESS
   app.get("/health", async () => ({
     success: true,
     service: env.APP_NAME,
@@ -76,7 +76,6 @@ export async function buildApp(
     timestamp: new Date().toISOString()
   }));
 
-  // API LIVENESS
   app.get(`${env.API_PREFIX}/health`, async () => ({
     success: true,
     service: env.APP_NAME,
@@ -86,7 +85,6 @@ export async function buildApp(
     timestamp: new Date().toISOString()
   }));
 
-  // DATABASE AND REDIS READINESS
   app.get(
     `${env.API_PREFIX}/health/ready`,
     async (_request, reply) => {
@@ -125,13 +123,15 @@ export async function buildApp(
     }
   );
 
-  // AUTHENTICATION MODULE
+  // AUTHENTICATION
   await registerAuthenticationRoutes(app);
 
-  // DEVICE MANAGEMENT MODULE
+  // DEVICE MANAGEMENT
   await registerDeviceRoutes(app);
 
-  // NOT FOUND HANDLER
+  // DEVICE PAIRING
+  await registerPairingRoutes(app);
+
   app.setNotFoundHandler(async (_request, reply) => {
     return reply.code(404).send({
       success: false,
@@ -142,7 +142,6 @@ export async function buildApp(
     });
   });
 
-  // GLOBAL ERROR HANDLER
   app.setErrorHandler((error, request, reply) => {
     const typedError = error as ErrorWithStatus;
 
@@ -158,11 +157,6 @@ export async function buildApp(
         ? typedError.statusCode
         : 500;
 
-    const message =
-      statusCode >= 500
-        ? "Terjadi kesalahan pada server"
-        : typedError.message || "Permintaan tidak valid";
-
     return reply.code(statusCode).send({
       success: false,
       error: {
@@ -170,7 +164,10 @@ export async function buildApp(
           statusCode >= 500
             ? "INTERNAL_SERVER_ERROR"
             : "REQUEST_ERROR",
-        message
+        message:
+          statusCode >= 500
+            ? "Terjadi kesalahan pada server"
+            : typedError.message || "Permintaan tidak valid"
       }
     });
   });
