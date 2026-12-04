@@ -64,6 +64,7 @@ describe("ZPDROID Authentication Integration", () => {
   const password = "IntegrationPassword123";
 
   let app: Awaited<ReturnType<typeof buildApp>>;
+
   let userId = "";
   let accessToken = "";
   let refreshToken = "";
@@ -116,6 +117,20 @@ describe("ZPDROID Authentication Integration", () => {
     userId = body.data.user.id;
     accessToken = body.data.accessToken;
     refreshToken = body.data.refreshToken;
+
+    const history = await database.query(
+      `
+        SELECT token_hash
+        FROM auth_refresh_tokens
+        WHERE token_hash = encode(
+          digest($1, 'sha256'),
+          'hex'
+        )
+      `,
+      [refreshToken]
+    );
+
+    expect(history.rowCount).toBe(1);
   });
 
   it("rejects duplicate email registration", async () => {
@@ -199,6 +214,22 @@ describe("ZPDROID Authentication Integration", () => {
     refreshToken = body.data.refreshToken;
   });
 
+  it("records the initial login refresh token", async () => {
+    const history = await database.query(
+      `
+        SELECT token_hash
+        FROM auth_refresh_tokens
+        WHERE token_hash = encode(
+          digest($1, 'sha256'),
+          'hex'
+        )
+      `,
+      [refreshToken]
+    );
+
+    expect(history.rowCount).toBe(1);
+  });
+
   it("rotates the refresh token", async () => {
     previousRefreshToken = refreshToken;
 
@@ -226,7 +257,24 @@ describe("ZPDROID Authentication Integration", () => {
     refreshToken = body.data.refreshToken;
   });
 
-  it("rejects reuse of the old refresh token", async () => {
+  it("marks the previous refresh token as consumed", async () => {
+    const history = await database.query(
+      `
+        SELECT consumed_at
+        FROM auth_refresh_tokens
+        WHERE token_hash = encode(
+          digest($1, 'sha256'),
+          'hex'
+        )
+      `,
+      [previousRefreshToken]
+    );
+
+    expect(history.rowCount).toBe(1);
+    expect(history.rows[0]?.consumed_at).not.toBeNull();
+  });
+
+  it("rejects reuse of the old refresh token and revokes its session", async () => {
     expect(previousRefreshToken).not.toBe("");
     expect(refreshToken).not.toBe(previousRefreshToken);
 
@@ -244,8 +292,55 @@ describe("ZPDROID Authentication Integration", () => {
 
     expect(body.success).toBe(false);
     expect(body.error.code).toBe(
-      "INVALID_REFRESH_TOKEN"
+      "REFRESH_TOKEN_REUSE_DETECTED"
     );
+
+    const profileResponse = await app.inject({
+      method: "GET",
+      url: "/api/v1/auth/me",
+      headers: {
+        authorization: `Bearer ${accessToken}`
+      }
+    });
+
+    expect(profileResponse.statusCode).toBe(401);
+
+    const profileBody = profileResponse.json();
+
+    expect(profileBody.error.code).toBe("SESSION_EXPIRED");
+
+    const revokedSession = await database.query(
+      `
+        SELECT id
+        FROM auth_sessions
+        WHERE user_id = $1
+          AND revoke_reason = 'refresh_token_reuse'
+          AND revoked_at IS NOT NULL
+      `,
+      [userId]
+    );
+
+    expect(revokedSession.rowCount).toBeGreaterThan(0);
+  });
+
+  it("creates a new session after the compromised session is revoked", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      payload: {
+        email,
+        password
+      }
+    });
+
+    expect(response.statusCode).toBe(200);
+
+    const body = response.json();
+
+    expect(body.success).toBe(true);
+
+    accessToken = body.data.accessToken;
+    refreshToken = body.data.refreshToken;
   });
 
   it("logs out and revokes the active session", async () => {
