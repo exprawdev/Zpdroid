@@ -6,6 +6,7 @@ export interface GeofenceLocation {
   userId: string;
   latitude: number;
   longitude: number;
+  accuracyMeters?: number | null;
   recordedAt: Date;
 }
 
@@ -37,6 +38,8 @@ export async function processGeofenceLocation(
     recordedAt
   } = location;
 
+  const accuracyMeters = location.accuracyMeters ?? 0;
+
   if (
     !deviceId ||
     !userId ||
@@ -46,6 +49,9 @@ export async function processGeofenceLocation(
     !Number.isFinite(longitude) ||
     longitude < -180 ||
     longitude > 180 ||
+    !Number.isFinite(accuracyMeters) ||
+    accuracyMeters < 0 ||
+    accuracyMeters > 100000 ||
     !(recordedAt instanceof Date) ||
     Number.isNaN(recordedAt.getTime())
   ) {
@@ -63,8 +69,6 @@ export async function processGeofenceLocation(
       active_geofences AS (
         SELECT
           g.id AS geofence_id,
-          g.latitude AS geofence_latitude,
-          g.longitude AS geofence_longitude,
           g.radius_meters,
 
           (
@@ -111,7 +115,10 @@ export async function processGeofenceLocation(
           a.distance_meters,
           a.radius_meters,
 
-          (a.distance_meters <= a.radius_meters) AS is_inside,
+          LEAST(
+            a.radius_meters * 0.25,
+            GREATEST(5.0, $7::double precision)
+          ) AS hysteresis_meters,
 
           previous_event.event_type AS previous_event_type,
           previous_event.occurred_at AS previous_occurred_at
@@ -142,15 +149,15 @@ export async function processGeofenceLocation(
 
           CASE
             WHEN previous_event_type IS NULL
-              AND is_inside = TRUE
+              AND distance_meters <= radius_meters - hysteresis_meters
               THEN 'enter'
 
             WHEN previous_event_type = 'exit'
-              AND is_inside = TRUE
+              AND distance_meters <= radius_meters - hysteresis_meters
               THEN 'enter'
 
             WHEN previous_event_type = 'enter'
-              AND is_inside = FALSE
+              AND distance_meters > radius_meters + hysteresis_meters
               THEN 'exit'
 
             ELSE NULL
@@ -159,8 +166,11 @@ export async function processGeofenceLocation(
         FROM geofence_states
 
         WHERE
-          previous_occurred_at IS NULL
-          OR $6::timestamptz > previous_occurred_at
+          (
+            previous_occurred_at IS NULL
+            OR $6::timestamptz > previous_occurred_at
+          )
+          AND $7::double precision <= radius_meters * 0.5
       ),
 
       inserted_events AS (
@@ -207,7 +217,8 @@ export async function processGeofenceLocation(
       recordedAt,
       latitude,
       longitude,
-      recordedAt
+      recordedAt,
+      accuracyMeters
     ]
   );
 
