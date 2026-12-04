@@ -202,6 +202,7 @@ export async function registerDeviceLocationRoutes(
           userId: device.userId,
           latitude: body.latitude,
           longitude: body.longitude,
+          accuracyMeters: body.accuracy ?? null,
           recordedAt: location.recorded_at
         });
 
