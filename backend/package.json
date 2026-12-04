@@ -3,8 +3,7 @@
   "name": "zpdroid-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "ZPDROID API Backend",
-  "license": "UNLICENSED",
+  "type": "module",
   "engines": {
     "node": ">=22.0.0"
   },
@@ -15,7 +14,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
+    "clean": "rm -rf dist coverage"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.2",
