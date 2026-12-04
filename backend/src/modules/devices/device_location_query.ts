@@ -28,10 +28,14 @@ interface LocationRow {
   heading: number | null;
   recorded_at: Date;
   received_at: Date;
+  cursor_recorded_at: string;
 }
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const CURSOR_TIMESTAMP_PATTERN =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 
 const MAX_HISTORY_RECORDS = 10000;
 const DEFAULT_PAGE_SIZE = 100;
@@ -51,7 +55,7 @@ function errorResponse(
 }
 
 function parseCursor(cursor: string): {
-  recordedAt: Date;
+  recordedAt: string;
   id: string;
 } | null {
   const separator = cursor.lastIndexOf(",");
@@ -62,23 +66,30 @@ function parseCursor(cursor: string): {
 
   const timestamp = cursor.slice(0, separator);
   const id = cursor.slice(separator + 1);
-  const recordedAt = new Date(timestamp);
 
   if (
-    !Number.isFinite(recordedAt.getTime()) ||
+    !CURSOR_TIMESTAMP_PATTERN.test(timestamp) ||
     !UUID_PATTERN.test(id)
   ) {
     return null;
   }
 
+  const parsedDate = new Date(
+    `${timestamp.slice(0, 19)}Z`
+  );
+
+  if (
+    !Number.isFinite(parsedDate.getTime()) ||
+    parsedDate.toISOString().slice(0, 19) !==
+      timestamp.slice(0, 19)
+  ) {
+    return null;
+  }
+
   return {
-    recordedAt,
+    recordedAt: timestamp,
     id
   };
-}
-
-function createCursor(location: LocationRow): string {
-  return `${new Date(location.recorded_at).toISOString()},${location.id}`;
 }
 
 export async function registerDeviceLocationQueryRoutes(
@@ -135,7 +146,9 @@ export async function registerDeviceLocationQueryRoutes(
           WHERE d.id = $1
             AND d.user_id = $2
             AND d.is_paired = TRUE
-          ORDER BY l.recorded_at DESC, l.id DESC
+          ORDER BY
+            l.recorded_at DESC,
+            l.id DESC
           LIMIT 1
         `,
         [deviceId, userId]
@@ -234,7 +247,7 @@ export async function registerDeviceLocationQueryRoutes(
       }
 
       let cursor: {
-        recordedAt: Date;
+        recordedAt: string;
         id: string;
       } | null = null;
 
@@ -272,76 +285,70 @@ export async function registerDeviceLocationQueryRoutes(
         );
       }
 
-      let result;
+      const result = await database.query<LocationRow>(
+        `
+          WITH history_window AS MATERIALIZED (
+            SELECT
+              id,
+              device_id,
+              latitude,
+              longitude,
+              accuracy,
+              altitude,
+              speed,
+              heading,
+              recorded_at,
+              received_at
+            FROM device_locations
+            WHERE device_id = $1
+            ORDER BY
+              recorded_at DESC,
+              id DESC
+            LIMIT ${MAX_HISTORY_RECORDS}
+          )
 
-      if (cursor) {
-        result = await database.query<LocationRow>(
-          `
-            WITH history_window AS (
-              SELECT
-                id,
-                device_id,
-                latitude,
-                longitude,
-                accuracy,
-                altitude,
-                speed,
-                heading,
-                recorded_at,
-                received_at
-              FROM device_locations
-              WHERE device_id = $1
-              ORDER BY recorded_at DESC, id DESC
-              LIMIT ${MAX_HISTORY_RECORDS}
+          SELECT
+            history_window.*,
+            to_char(
+              recorded_at AT TIME ZONE 'UTC',
+              'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+            ) AS cursor_recorded_at
+
+          FROM history_window
+
+          WHERE
+            $2::timestamptz IS NULL
+            OR (recorded_at, id) < (
+              $2::timestamptz,
+              $3::uuid
             )
-            SELECT *
-            FROM history_window
-            WHERE (recorded_at, id) < ($2::timestamptz, $3::uuid)
-            ORDER BY recorded_at DESC, id DESC
-            LIMIT $4
-          `,
-          [
-            deviceId,
-            cursor.recordedAt,
-            cursor.id,
-            limit + 1
-          ]
-        );
-      } else {
-        result = await database.query<LocationRow>(
-          `
-            WITH history_window AS (
-              SELECT
-                id,
-                device_id,
-                latitude,
-                longitude,
-                accuracy,
-                altitude,
-                speed,
-                heading,
-                recorded_at,
-                received_at
-              FROM device_locations
-              WHERE device_id = $1
-              ORDER BY recorded_at DESC, id DESC
-              LIMIT ${MAX_HISTORY_RECORDS}
-            )
-            SELECT *
-            FROM history_window
-            ORDER BY recorded_at DESC, id DESC
-            LIMIT $2
-          `,
-          [
-            deviceId,
-            limit + 1
-          ]
-        );
-      }
+
+          ORDER BY
+            recorded_at DESC,
+            id DESC
+
+          LIMIT $4
+        `,
+        [
+          deviceId,
+          cursor?.recordedAt ?? null,
+          cursor?.id ?? null,
+          limit + 1
+        ]
+      );
 
       const hasMore = result.rows.length > limit;
-      const locations = result.rows.slice(0, limit);
-      const lastLocation = locations[locations.length - 1];
+      const pageRows = result.rows.slice(0, limit);
+      const lastLocation = pageRows[pageRows.length - 1];
+
+      const locations = pageRows.map(
+        ({ cursor_recorded_at: _cursorRecordedAt, ...location }) =>
+          location
+      );
+
+      const nextCursor = hasMore && lastLocation
+        ? `${lastLocation.cursor_recorded_at},${lastLocation.id}`
+        : null;
 
       return {
         success: true,
@@ -351,9 +358,7 @@ export async function registerDeviceLocationQueryRoutes(
           total: locations.length,
           limit,
           hasMore,
-          nextCursor: hasMore && lastLocation
-            ? createCursor(lastLocation)
-            : null,
+          nextCursor,
           maximumHistoryRecords: MAX_HISTORY_RECORDS
         }
       };
