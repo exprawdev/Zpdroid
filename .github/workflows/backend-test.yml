@@ -116,10 +116,84 @@ jobs:
       - name: Check database integrity before migration 011
         run: npm run db:check
 
-      - name: Apply migration 011 and complete schema
+      - name: Apply complete migrations 001-016
         run: npm run db:migrate
 
-      - name: Check database integrity after migration 011
+      - name: Verify migrations 001-016 and pagination indexes
+        env:
+          PGPASSWORD: ${{ env.DATABASE_PASSWORD }}
+        run: |
+          psql \
+            -h "$DATABASE_HOST" \
+            -p "$DATABASE_PORT" \
+            -U "$DATABASE_USER" \
+            -d "$DATABASE_NAME" \
+            -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE
+            missing_migration TEXT;
+          BEGIN
+            SELECT required.id
+            INTO missing_migration
+            FROM unnest(ARRAY[
+              '001_initial_schema',
+              '002_location_geofence',
+              '003_media_sessions',
+              '004_dump_system',
+              '005_notifications_shared_text',
+              '006_auth_sessions_security',
+              '007_device_security_audit',
+              '008_device_commands',
+              '009_device_connections',
+              '010_media_storage_hls',
+              '011_database_integrity',
+              '012_refresh_token_history',
+              '013_device_credentials',
+              '014_pairing_credential_handoff',
+              '015_geofence_event_pagination_index',
+              '016_device_location_pagination_index'
+            ]) AS required(id)
+            LEFT JOIN schema_migrations AS applied
+              ON applied.id = required.id
+            WHERE applied.id IS NULL
+            LIMIT 1;
+
+            IF missing_migration IS NOT NULL THEN
+              RAISE EXCEPTION
+                'Required migration is missing: %',
+                missing_migration;
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1
+              FROM pg_indexes
+              WHERE schemaname = 'public'
+                AND tablename = 'geofence_events'
+                AND indexname = 'idx_geofence_events_geofence_cursor'
+            ) THEN
+              RAISE EXCEPTION
+                'Geofence pagination index is missing';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1
+              FROM pg_indexes
+              WHERE schemaname = 'public'
+                AND tablename = 'device_locations'
+                AND indexname = 'idx_locations_device_cursor'
+            ) THEN
+              RAISE EXCEPTION
+                'Device location pagination index is missing';
+            END IF;
+          END
+          $$;
+
+          SELECT
+            'All migrations 001-016 and pagination indexes verified'
+            AS verification_result;
+          SQL
+
+      - name: Check database integrity after complete migrations
         run: npm run db:check
 
       - name: Verify migration idempotency
