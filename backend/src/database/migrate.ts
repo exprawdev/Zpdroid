@@ -1,11 +1,15 @@
 
 import "dotenv/config";
 
-import { database, closeDatabase } from "../config/database.js";
+import {
+  database,
+  closeDatabase
+} from "../config/database.js";
 
 import { initialSchema } from "./migrations/001_initial_schema.js";
 import { locationGeofenceSchema } from "./migrations/002_location_geofence.js";
 import { mediaSessionsSchema } from "./migrations/003_media_sessions.js";
+import { dumpSystemSchema } from "./migrations/004_dump_system.js";
 
 interface Migration {
   id: string;
@@ -16,7 +20,8 @@ interface Migration {
 const migrations: Migration[] = [
   initialSchema,
   locationGeofenceSchema,
-  mediaSessionsSchema
+  mediaSessionsSchema,
+  dumpSystemSchema
 ];
 
 async function runMigrations(): Promise<void> {
@@ -37,9 +42,15 @@ async function runMigrations(): Promise<void> {
       );
 
       if ((existing.rowCount ?? 0) > 0) {
-        console.info(`Migration already applied: ${migration.id}`);
+        console.info(
+          `Migration already applied: ${migration.id}`
+        );
         continue;
       }
+
+      console.info(
+        `Running migration: ${migration.id}`
+      );
 
       await client.query("BEGIN");
 
@@ -47,13 +58,16 @@ async function runMigrations(): Promise<void> {
         await client.query(migration.up);
 
         await client.query(
-          "INSERT INTO schema_migrations (id) VALUES ($1)",
+          `INSERT INTO schema_migrations (id)
+           VALUES ($1)`,
           [migration.id]
         );
 
         await client.query("COMMIT");
 
-        console.info(`Migration completed: ${migration.id}`);
+        console.info(
+          `Migration completed: ${migration.id}`
+        );
       } catch (error) {
         await client.query("ROLLBACK");
         throw error;
@@ -67,9 +81,16 @@ async function runMigrations(): Promise<void> {
 async function main(): Promise<void> {
   try {
     await runMigrations();
-    console.info("All database migrations completed.");
+
+    console.info(
+      "All ZPDROID database migrations completed."
+    );
   } catch (error) {
-    console.error("Database migration failed:", error);
+    console.error(
+      "ZPDROID database migration failed:",
+      error
+    );
+
     process.exitCode = 1;
   } finally {
     await closeDatabase();
