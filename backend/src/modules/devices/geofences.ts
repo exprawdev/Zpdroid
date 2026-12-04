@@ -29,6 +29,7 @@ interface GeofenceUpdateBody {
 
 interface EventQuery {
   limit?: string;
+  cursor?: string;
 }
 
 interface GeofenceRow {
@@ -57,7 +58,9 @@ interface GeofenceEventRow {
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const MAX_EVENT_HISTORY = 500;
+const MAX_EVENT_HISTORY = 10000;
+const DEFAULT_EVENT_PAGE_SIZE = 100;
+const MAX_EVENT_PAGE_SIZE = 500;
 
 function errorResponse(
   code: string,
@@ -550,13 +553,13 @@ export async function registerGeofenceRoutes(
 
       const rawLimit = request.query.limit;
       const limit = rawLimit === undefined
-        ? 100
+        ? DEFAULT_EVENT_PAGE_SIZE
         : Number(rawLimit);
 
       if (
         !Number.isInteger(limit) ||
         limit < 1 ||
-        limit > MAX_EVENT_HISTORY
+        limit > MAX_EVENT_PAGE_SIZE
       ) {
         return reply.code(400).send(
           errorResponse(
@@ -564,6 +567,42 @@ export async function registerGeofenceRoutes(
             "Limit harus berupa angka antara 1 sampai 500"
           )
         );
+      }
+
+      let cursorDate: Date | null = null;
+      let cursorId: string | null = null;
+
+      if (request.query.cursor !== undefined) {
+        const cursorParts = request.query.cursor.split(",");
+
+        if (
+          cursorParts.length !== 2 ||
+          !UUID_PATTERN.test(cursorParts[1] ?? "")
+        ) {
+          return reply.code(400).send(
+            errorResponse(
+              "INVALID_CURSOR",
+              "Cursor riwayat Geofence tidak valid"
+            )
+          );
+        }
+
+        const parsedDate = new Date(cursorParts[0] ?? "");
+
+        if (
+          Number.isNaN(parsedDate.getTime()) ||
+          parsedDate.toISOString() !== cursorParts[0]
+        ) {
+          return reply.code(400).send(
+            errorResponse(
+              "INVALID_CURSOR",
+              "Cursor riwayat Geofence tidak valid"
+            )
+          );
+        }
+
+        cursorDate = parsedDate;
+        cursorId = cursorParts[1] ?? null;
       }
 
       const geofenceResult = await database.query<{ id: string }>(
@@ -591,37 +630,85 @@ export async function registerGeofenceRoutes(
 
       const result = await database.query<GeofenceEventRow>(
         `
+          WITH recent_events AS MATERIALIZED (
+            SELECT
+              e.id,
+              e.geofence_id,
+              e.device_id,
+              e.event_type,
+              e.latitude,
+              e.longitude,
+              e.occurred_at,
+              e.created_at
+
+            FROM geofence_events e
+
+            INNER JOIN devices d
+              ON d.id = e.device_id
+
+            WHERE e.geofence_id = $1
+              AND d.user_id = $2
+
+            ORDER BY
+              e.occurred_at DESC,
+              e.id DESC
+
+            LIMIT $3
+          )
+
           SELECT
-            e.id,
-            e.geofence_id,
-            e.device_id,
-            e.event_type,
-            e.latitude,
-            e.longitude,
-            e.occurred_at,
-            e.created_at
-          FROM geofence_events e
-          INNER JOIN devices d
-            ON d.id = e.device_id
-          WHERE e.geofence_id = $1
-            AND d.user_id = $2
-          ORDER BY e.occurred_at DESC
-          LIMIT $3
+            id,
+            geofence_id,
+            device_id,
+            event_type,
+            latitude,
+            longitude,
+            occurred_at,
+            created_at
+
+          FROM recent_events
+
+          WHERE
+            $4::timestamptz IS NULL
+            OR (occurred_at, id) < (
+              $4::timestamptz,
+              $5::uuid
+            )
+
+          ORDER BY
+            occurred_at DESC,
+            id DESC
+
+          LIMIT $6
         `,
         [
           geofenceId,
           userId,
-          limit
+          MAX_EVENT_HISTORY,
+          cursorDate,
+          cursorId,
+          limit + 1
         ]
       );
+
+      const hasMore = result.rows.length > limit;
+      const events = result.rows.slice(0, limit);
+      const lastEvent = events[events.length - 1];
+
+      const nextCursor = hasMore && lastEvent
+        ? `${new Date(lastEvent.occurred_at).toISOString()},${lastEvent.id}`
+        : null;
 
       return {
         success: true,
         data: {
           geofenceId,
-          events: result.rows,
-          total: result.rows.length,
-          limit
+          events,
+          total: events.length,
+          limit,
+          hasMore,
+          nextCursor,
+          maximumHistoryRecords: MAX_EVENT_HISTORY
         }
       };
     }
