@@ -16,6 +16,10 @@ export interface AppOptions {
   logger?: FastifyServerOptions["logger"];
 }
 
+interface ErrorWithStatus extends Error {
+  statusCode?: number;
+}
+
 export async function buildApp(
   options: AppOptions = {}
 ): Promise<FastifyInstance> {
@@ -80,16 +84,18 @@ export async function buildApp(
         checkRedis()
       ]);
 
-      const ready = database && redis;
-
-      if (!ready) {
+      if (!database || !redis) {
         return reply.code(503).send({
           success: false,
           service: env.APP_NAME,
           status: "not_ready",
           dependencies: {
-            database: database ? "connected" : "disconnected",
-            redis: redis ? "connected" : "disconnected"
+            database: database
+              ? "connected"
+              : "disconnected",
+            redis: redis
+              ? "connected"
+              : "disconnected"
           },
           timestamp: new Date().toISOString()
         });
@@ -108,6 +114,7 @@ export async function buildApp(
     }
   );
 
+  // NOT FOUND HANDLER
   app.setNotFoundHandler(async (_request, reply) => {
     return reply.code(404).send({
       success: false,
@@ -118,16 +125,26 @@ export async function buildApp(
     });
   });
 
+  // GLOBAL ERROR HANDLER
   app.setErrorHandler((error, request, reply) => {
+    const typedError = error as ErrorWithStatus;
+
     request.log.error(
       { err: error },
       "Request failed"
     );
 
     const statusCode =
-      error.statusCode && error.statusCode >= 400
-        ? error.statusCode
+      typeof typedError.statusCode === "number" &&
+      typedError.statusCode >= 400 &&
+      typedError.statusCode <= 599
+        ? typedError.statusCode
         : 500;
+
+    const message =
+      statusCode >= 500
+        ? "Terjadi kesalahan pada server"
+        : typedError.message || "Permintaan tidak valid";
 
     return reply.code(statusCode).send({
       success: false,
@@ -136,10 +153,7 @@ export async function buildApp(
           statusCode >= 500
             ? "INTERNAL_SERVER_ERROR"
             : "REQUEST_ERROR",
-        message:
-          statusCode >= 500
-            ? "Terjadi kesalahan pada server"
-            : error.message
+        message
       }
     });
   });
