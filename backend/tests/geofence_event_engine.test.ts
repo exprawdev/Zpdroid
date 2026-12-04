@@ -73,6 +73,36 @@ describe("Geofence Event Engine", () => {
     ]);
   });
 
+  it("supports an exit transition after a previous enter event", async () => {
+    queryMock.mockResolvedValue({ rows: [] });
+
+    await processGeofenceLocation({
+      ...location,
+      latitude: -6.25
+    });
+
+    const [sql] = queryMock.mock.calls[0];
+
+    expect(sql).toContain("previous_event_type = 'enter'");
+    expect(sql).toContain("is_inside = FALSE");
+    expect(sql).toContain("THEN 'exit'");
+  });
+
+  it("ignores locations older than the previous geofence event", async () => {
+    queryMock.mockResolvedValue({ rows: [] });
+
+    await processGeofenceLocation({
+      ...location,
+      recordedAt: new Date("2026-12-04T09:00:00.000Z")
+    });
+
+    const [sql] = queryMock.mock.calls[0];
+
+    expect(sql).toContain(
+      "$6::timestamptz > previous_occurred_at"
+    );
+  });
+
   it("returns an empty event list when no transition occurs", async () => {
     queryMock.mockResolvedValue({ rows: [] });
 
