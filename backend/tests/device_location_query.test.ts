@@ -47,9 +47,10 @@ describe("Device Location Query Routes", () => {
   let app: ReturnType<typeof Fastify>;
 
   const deviceId = "123e4567-e89b-42d3-a456-426614174000";
+  const locationId = "123e4567-e89b-42d3-a456-426614174001";
 
   const location = {
-    id: "location-001",
+    id: locationId,
     device_id: deviceId,
     latitude: -6.2,
     longitude: 106.816666,
@@ -92,7 +93,7 @@ describe("Device Location Query Routes", () => {
 
     expect(body.success).toBe(true);
     expect(body.data.deviceId).toBe(deviceId);
-    expect(body.data.location.id).toBe("location-001");
+    expect(body.data.location.id).toBe(locationId);
     expect(body.data.location.accuracy).toBe(12);
 
     expect(queryMock).toHaveBeenCalledOnce();
@@ -152,34 +153,7 @@ describe("Device Location Query Routes", () => {
     expect(response.json().error.code).toBe("DEVICE_NOT_FOUND");
   });
 
-  it("returns device location history", async () => {
-    queryMock
-      .mockResolvedValueOnce({
-        rows: [{ id: deviceId }]
-      })
-      .mockResolvedValueOnce({
-        rows: [location]
-      });
-
-    const response = await app.inject({
-      method: "GET",
-      url: `/api/v1/devices/${deviceId}/locations?limit=100`
-    });
-
-    expect(response.statusCode).toBe(200);
-
-    const body = response.json();
-
-    expect(body.success).toBe(true);
-    expect(body.data.deviceId).toBe(deviceId);
-    expect(body.data.locations).toHaveLength(1);
-    expect(body.data.total).toBe(1);
-    expect(body.data.limit).toBe(100);
-
-    expect(queryMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("uses the maximum history limit of 10000 by default", async () => {
+  it("returns device location history with default page size 100", async () => {
     queryMock
       .mockResolvedValueOnce({
         rows: [{ id: deviceId }]
@@ -194,17 +168,49 @@ describe("Device Location Query Routes", () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json().data.limit).toBe(10000);
+
+    const body = response.json();
+
+    expect(body.success).toBe(true);
+    expect(body.data.deviceId).toBe(deviceId);
+    expect(body.data.locations).toHaveLength(1);
+    expect(body.data.total).toBe(1);
+    expect(body.data.limit).toBe(100);
+    expect(body.data.maximumHistoryRecords).toBe(10000);
+    expect(body.data.hasMore).toBe(false);
+    expect(body.data.nextCursor).toBeNull();
 
     const parameters = queryMock.mock.calls[1][1];
 
-    expect(parameters[1]).toBe(10000);
+    expect(parameters[1]).toBe(101);
   });
 
-  it("rejects a history limit greater than 10000", async () => {
+  it("supports a custom page size", async () => {
+    queryMock
+      .mockResolvedValueOnce({
+        rows: [{ id: deviceId }]
+      })
+      .mockResolvedValueOnce({
+        rows: [location]
+      });
+
     const response = await app.inject({
       method: "GET",
-      url: `/api/v1/devices/${deviceId}/locations?limit=10001`
+      url: `/api/v1/devices/${deviceId}/locations?limit=50`
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data.limit).toBe(50);
+
+    const parameters = queryMock.mock.calls[1][1];
+
+    expect(parameters[1]).toBe(51);
+  });
+
+  it("rejects a page size greater than 500", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/v1/devices/${deviceId}/locations?limit=501`
     });
 
     expect(response.statusCode).toBe(400);
@@ -213,7 +219,7 @@ describe("Device Location Query Routes", () => {
     expect(queryMock).not.toHaveBeenCalled();
   });
 
-  it("rejects zero and negative history limits", async () => {
+  it("rejects zero and negative page sizes", async () => {
     for (const limit of ["0", "-1"]) {
       const response = await app.inject({
         method: "GET",
@@ -227,7 +233,7 @@ describe("Device Location Query Routes", () => {
     expect(queryMock).not.toHaveBeenCalled();
   });
 
-  it("rejects non-numeric history limits", async () => {
+  it("rejects non-numeric page sizes", async () => {
     const response = await app.inject({
       method: "GET",
       url: `/api/v1/devices/${deviceId}/locations?limit=invalid`
@@ -239,7 +245,48 @@ describe("Device Location Query Routes", () => {
     expect(queryMock).not.toHaveBeenCalled();
   });
 
-  it("does not return history for an unpaired or inaccessible device", async () => {
+  it("returns a next cursor when another page exists", async () => {
+    const secondLocation = {
+      ...location,
+      id: "123e4567-e89b-42d3-a456-426614174002",
+      recorded_at: new Date(Date.now() - 1000)
+    };
+
+    queryMock
+      .mockResolvedValueOnce({
+        rows: [{ id: deviceId }]
+      })
+      .mockResolvedValueOnce({
+        rows: [location, secondLocation]
+      });
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/v1/devices/${deviceId}/locations?limit=1`
+    });
+
+    expect(response.statusCode).toBe(200);
+
+    const body = response.json();
+
+    expect(body.data.locations).toHaveLength(1);
+    expect(body.data.hasMore).toBe(true);
+    expect(body.data.nextCursor).toContain(locationId);
+  });
+
+  it("rejects an invalid cursor", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/v1/devices/${deviceId}/locations?cursor=invalid`
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe("INVALID_CURSOR");
+
+    expect(queryMock).not.toHaveBeenCalled();
+  });
+
+  it("does not return history for an inaccessible device", async () => {
     queryMock.mockResolvedValueOnce({
       rows: []
     });
