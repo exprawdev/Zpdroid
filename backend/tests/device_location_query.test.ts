@@ -48,6 +48,9 @@ describe("Device Location Query Routes", () => {
 
   const deviceId = "123e4567-e89b-42d3-a456-426614174000";
   const locationId = "123e4567-e89b-42d3-a456-426614174001";
+  const secondLocationId = "123e4567-e89b-42d3-a456-426614174002";
+
+  const cursorTimestamp = "2026-12-05T10:20:30.123456Z";
 
   const location = {
     id: locationId,
@@ -58,8 +61,9 @@ describe("Device Location Query Routes", () => {
     altitude: 15,
     speed: 2,
     heading: 90,
-    recorded_at: new Date(),
-    received_at: new Date()
+    recorded_at: new Date(cursorTimestamp),
+    received_at: new Date(),
+    cursor_recorded_at: cursorTimestamp
   };
 
   beforeEach(async () => {
@@ -182,7 +186,9 @@ describe("Device Location Query Routes", () => {
 
     const parameters = queryMock.mock.calls[1][1];
 
-    expect(parameters[1]).toBe(101);
+    expect(parameters[1]).toBeNull();
+    expect(parameters[2]).toBeNull();
+    expect(parameters[3]).toBe(101);
   });
 
   it("supports a custom page size", async () => {
@@ -204,7 +210,7 @@ describe("Device Location Query Routes", () => {
 
     const parameters = queryMock.mock.calls[1][1];
 
-    expect(parameters[1]).toBe(51);
+    expect(parameters[3]).toBe(51);
   });
 
   it("rejects a page size greater than 500", async () => {
@@ -245,11 +251,12 @@ describe("Device Location Query Routes", () => {
     expect(queryMock).not.toHaveBeenCalled();
   });
 
-  it("returns a next cursor when another page exists", async () => {
+  it("returns a next cursor with exact microsecond precision", async () => {
     const secondLocation = {
       ...location,
-      id: "123e4567-e89b-42d3-a456-426614174002",
-      recorded_at: new Date(Date.now() - 1000)
+      id: secondLocationId,
+      recorded_at: new Date("2026-12-05T10:20:29.999999Z"),
+      cursor_recorded_at: "2026-12-05T10:20:29.999999Z"
     };
 
     queryMock
@@ -271,7 +278,62 @@ describe("Device Location Query Routes", () => {
 
     expect(body.data.locations).toHaveLength(1);
     expect(body.data.hasMore).toBe(true);
-    expect(body.data.nextCursor).toContain(locationId);
+    expect(body.data.nextCursor).toBe(
+      `${cursorTimestamp},${locationId}`
+    );
+  });
+
+  it("passes exact microsecond timestamp to PostgreSQL", async () => {
+    queryMock
+      .mockResolvedValueOnce({
+        rows: [{ id: deviceId }]
+      })
+      .mockResolvedValueOnce({
+        rows: []
+      });
+
+    const cursor = `${cursorTimestamp},${locationId}`;
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/v1/devices/${deviceId}/locations?cursor=${encodeURIComponent(cursor)}`
+    });
+
+    expect(response.statusCode).toBe(200);
+
+    const parameters = queryMock.mock.calls[1][1];
+
+    expect(parameters[1]).toBe(cursorTimestamp);
+    expect(parameters[2]).toBe(locationId);
+    expect(parameters[3]).toBe(101);
+  });
+
+  it("rejects a cursor without six microsecond digits", async () => {
+    const cursor = `2026-12-05T10:20:30.123Z,${locationId}`;
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/v1/devices/${deviceId}/locations?cursor=${encodeURIComponent(cursor)}`
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe("INVALID_CURSOR");
+
+    expect(queryMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid calendar timestamp in cursor", async () => {
+    const cursor = `2026-02-30T10:20:30.123456Z,${locationId}`;
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/v1/devices/${deviceId}/locations?cursor=${encodeURIComponent(cursor)}`
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe("INVALID_CURSOR");
+
+    expect(queryMock).not.toHaveBeenCalled();
   });
 
   it("rejects an invalid cursor", async () => {
