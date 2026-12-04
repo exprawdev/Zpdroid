@@ -1,5 +1,5 @@
+import { Redis } from "ioredis";
 
-import Redis from "ioredis";
 import { env } from "./env.js";
 
 export const redis = new Redis({
@@ -13,7 +13,7 @@ export const redis = new Redis({
   maxRetriesPerRequest: 3,
   connectTimeout: 10_000,
 
-  retryStrategy(times) {
+  retryStrategy(times: number): number | null {
     if (times > 10) {
       return null;
     }
@@ -22,8 +22,11 @@ export const redis = new Redis({
   }
 });
 
-redis.on("error", (error) => {
-  console.error("Redis connection error:", error.message);
+redis.on("error", (error: Error) => {
+  console.error(
+    "Redis connection error:",
+    error.message
+  );
 });
 
 export async function connectRedis(): Promise<void> {
@@ -48,6 +51,11 @@ export async function checkRedis(): Promise<boolean> {
 
 export async function closeRedis(): Promise<void> {
   if (redis.status === "end") {
+    return;
+  }
+
+  if (redis.status === "wait") {
+    redis.disconnect();
     return;
   }
 
