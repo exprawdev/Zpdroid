@@ -1,0 +1,99 @@
+# ==========================================
+# ZPDROID - ROOT GITIGNORE
+# Flutter Parent + Node.js Backend
+# ==========================================
+
+# ---------- Environment and secrets ----------
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+private/
+credentials.json
+
+# ---------- Flutter / Dart ----------
+.dart_tool/
+.packages
+.pub/
+.pub-cache/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+coverage/
+*.freezed.dart.tmp
+*.g.dart.tmp
+
+# Keep pubspec.lock committed for the application.
+
+# ---------- Android ----------
+**/.gradle/
+**/local.properties
+**/captures/
+**/outputs/
+**/intermediates/
+*.iml
+*.hprof
+*.jks
+*.keystore
+key.properties
+
+# ---------- Node.js / TypeScript ----------
+node_modules/
+backend/dist/
+backend/build/
+backend/coverage/
+backend/.cache/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+*.tsbuildinfo
+
+# Keep package-lock.json / yarn.lock / pnpm-lock.yaml committed.
+
+# ---------- Database ----------
+*.sqlite
+*.sqlite3
+*.db
+database-data/
+postgres-data/
+redis-data/
+
+# ---------- HLS and uploaded media ----------
+backend/storage/*
+!backend/storage/.gitkeep
+backend/tmp/
+backend/uploads/
+*.m3u8
+*.ts
+*.m4s
+*.mp4
+*.webm
+*.wav
+*.mp3
+
+# ---------- Logs and diagnostics ----------
+*.log
+logs/
+dump-output/
+diagnostic-exports/
+*.dump.zip
+
+# ---------- IDE ----------
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# ---------- Temporary files ----------
+tmp/
+temp/
+.cache/
+*.tmp
+*.bak
