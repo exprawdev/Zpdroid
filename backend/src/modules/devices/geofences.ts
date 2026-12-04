@@ -53,6 +53,7 @@ interface GeofenceEventRow {
   longitude: number;
   occurred_at: Date;
   created_at: Date;
+  cursor_occurred_at: string;
 }
 
 const UUID_PATTERN =
@@ -569,7 +570,7 @@ export async function registerGeofenceRoutes(
         );
       }
 
-      let cursorDate: Date | null = null;
+      let cursorDate: string | null = null;
       let cursorId: string | null = null;
 
       if (request.query.cursor !== undefined) {
@@ -587,11 +588,20 @@ export async function registerGeofenceRoutes(
           );
         }
 
-        const parsedDate = new Date(cursorParts[0] ?? "");
+        const timestamp = cursorParts[0] ?? "";
+        const timestampPattern =
+          /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+
+        const parsedDate = new Date(
+          timestamp.length >= 20
+            ? `${timestamp.slice(0, 19)}Z`
+            : ""
+        );
 
         if (
+          !timestampPattern.test(timestamp) ||
           Number.isNaN(parsedDate.getTime()) ||
-          parsedDate.toISOString() !== cursorParts[0]
+          parsedDate.toISOString().slice(0, 19) !== timestamp.slice(0, 19)
         ) {
           return reply.code(400).send(
             errorResponse(
@@ -601,7 +611,7 @@ export async function registerGeofenceRoutes(
           );
         }
 
-        cursorDate = parsedDate;
+        cursorDate = timestamp;
         cursorId = cursorParts[1] ?? null;
       }
 
@@ -664,7 +674,11 @@ export async function registerGeofenceRoutes(
             latitude,
             longitude,
             occurred_at,
-            created_at
+            created_at,
+            to_char(
+              occurred_at AT TIME ZONE 'UTC',
+              'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+            ) AS cursor_occurred_at
 
           FROM recent_events
 
@@ -692,11 +706,15 @@ export async function registerGeofenceRoutes(
       );
 
       const hasMore = result.rows.length > limit;
-      const events = result.rows.slice(0, limit);
-      const lastEvent = events[events.length - 1];
+      const pageRows = result.rows.slice(0, limit);
+      const lastEvent = pageRows[pageRows.length - 1];
+
+      const events = pageRows.map(
+        ({ cursor_occurred_at: _cursorOccurredAt, ...event }) => event
+      );
 
       const nextCursor = hasMore && lastEvent
-        ? `${new Date(lastEvent.occurred_at).toISOString()},${lastEvent.id}`
+        ? `${lastEvent.cursor_occurred_at},${lastEvent.id}`
         : null;
 
       return {
