@@ -62,6 +62,7 @@ describe("Geofence Event Engine", () => {
 
     expect(sql).toContain("previous_event_type = 'exit'");
     expect(sql).toContain("THEN 'enter'");
+    expect(sql).toContain("hysteresis_meters");
 
     expect(parameters).toEqual([
       location.deviceId,
@@ -69,7 +70,8 @@ describe("Geofence Event Engine", () => {
       location.recordedAt,
       location.latitude,
       location.longitude,
-      location.recordedAt
+      location.recordedAt,
+      0
     ]);
   });
 
@@ -84,7 +86,9 @@ describe("Geofence Event Engine", () => {
     const [sql] = queryMock.mock.calls[0];
 
     expect(sql).toContain("previous_event_type = 'enter'");
-    expect(sql).toContain("is_inside = FALSE");
+    expect(sql).toContain(
+      "distance_meters > radius_meters + hysteresis_meters"
+    );
     expect(sql).toContain("THEN 'exit'");
   });
 
@@ -101,6 +105,30 @@ describe("Geofence Event Engine", () => {
     expect(sql).toContain(
       "$6::timestamptz > previous_occurred_at"
     );
+  });
+
+  it("passes the supplied GPS accuracy to the query", async () => {
+    queryMock.mockResolvedValue({ rows: [] });
+
+    await processGeofenceLocation({
+      ...location,
+      accuracyMeters: 12
+    });
+
+    const [, parameters] = queryMock.mock.calls[0];
+
+    expect(parameters[6]).toBe(12);
+  });
+
+  it("rejects invalid GPS accuracy without querying the database", async () => {
+    await expect(
+      processGeofenceLocation({
+        ...location,
+        accuracyMeters: -1
+      })
+    ).rejects.toThrow("Invalid geofence location data");
+
+    expect(queryMock).not.toHaveBeenCalled();
   });
 
   it("returns an empty event list when no transition occurs", async () => {
