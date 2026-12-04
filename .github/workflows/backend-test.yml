@@ -1,3 +1,4 @@
+
 name: ZPDROID Backend Tests
 
 on:
@@ -126,3 +127,6 @@ jobs:
 
       - name: Verify integrity after idempotency check
         run: npm run db:check
+
+      - name: Run PostgreSQL authentication integration tests
+        run: npm run test:integration
