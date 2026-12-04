@@ -6,8 +6,6 @@ import {
   timingSafeEqual
 } from "node:crypto";
 
-import { promisify } from "node:util";
-
 import type {
   FastifyInstance,
   FastifyReply,
@@ -22,7 +20,6 @@ import {
 import { database } from "../../config/database.js";
 import { env } from "../../config/env.js";
 
-const scrypt = promisify(scryptCallback);
 const jwtKey = new TextEncoder().encode(env.JWT_SECRET);
 
 const PASSWORD_MIN_LENGTH = 10;
@@ -31,12 +28,6 @@ const PASSWORD_MAX_LENGTH = 128;
 interface AuthUser {
   id: string;
   email: string;
-}
-
-interface AuthClaims {
-  sub: string;
-  email: string;
-  sid: string;
 }
 
 interface RegisterBody {
@@ -54,9 +45,16 @@ interface RefreshBody {
   refreshToken: string;
 }
 
-interface AuthRequest extends FastifyRequest {
-  authUser?: AuthUser;
-  authSessionId?: string;
+interface SessionRow {
+  id: string;
+}
+
+interface LoginUserRow extends AuthUser {
+  password_hash: string;
+}
+
+interface RefreshSessionRow extends AuthUser {
+  session_id: string;
 }
 
 declare module "fastify" {
@@ -64,6 +62,36 @@ declare module "fastify" {
     authUser?: AuthUser;
     authSessionId?: string;
   }
+}
+
+function deriveKey(
+  password: string,
+  salt: Buffer,
+  options: {
+    N: number;
+    r: number;
+    p: number;
+  }
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scryptCallback(
+      password,
+      salt,
+      64,
+      {
+        ...options,
+        maxmem: 64 * 1024 * 1024
+      },
+      (error, derivedKey) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+
+        resolve(derivedKey);
+      }
+    );
+  });
 }
 
 function hashToken(token: string): string {
@@ -82,30 +110,32 @@ function parseDuration(value: string): number {
   const amount = Number(match[1]);
   const unit = match[2];
 
-  const multiplier: Record<string, number> = {
+  const multipliers: Record<string, number> = {
     s: 1,
     m: 60,
     h: 3600,
     d: 86400
   };
 
-  return amount * (multiplier[unit] ?? 1);
+  if (!unit || multipliers[unit] === undefined) {
+    throw new Error("Invalid duration unit");
+  }
+
+  return amount * multipliers[unit];
 }
 
 async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
 
-  const derivedKey = (await scrypt(
+  const derivedKey = await deriveKey(
     password,
     salt,
-    64,
     {
       N: 16384,
       r: 8,
-      p: 1,
-      maxmem: 64 * 1024 * 1024
+      p: 1
     }
-  )) as Buffer;
+  );
 
   return [
     "scrypt",
@@ -132,32 +162,40 @@ async function verifyPassword(
     const r = Number(parts[2]);
     const p = Number(parts[3]);
 
+    if (N !== 16384 || r !== 8 || p !== 1) {
+      return false;
+    }
+
+    const saltHex = parts[4];
+    const expectedHex = parts[5];
+
+    if (!saltHex || !expectedHex) {
+      return false;
+    }
+
     if (
-      N !== 16384 ||
-      r !== 8 ||
-      p !== 1
+      !/^[a-f0-9]{32}$/i.test(saltHex) ||
+      !/^[a-f0-9]{128}$/i.test(expectedHex)
     ) {
       return false;
     }
 
-    const salt = Buffer.from(parts[4], "hex");
-    const expected = Buffer.from(parts[5], "hex");
+    const salt = Buffer.from(saltHex, "hex");
+    const expected = Buffer.from(expectedHex, "hex");
 
     if (salt.length !== 16 || expected.length !== 64) {
       return false;
     }
 
-    const actual = (await scrypt(
+    const actual = await deriveKey(
       password,
       salt,
-      64,
       {
         N,
         r,
-        p,
-        maxmem: 64 * 1024 * 1024
+        p
       }
-    )) as Buffer;
+    );
 
     return timingSafeEqual(actual, expected);
   } catch {
@@ -180,6 +218,20 @@ function getClientMetadata(request: FastifyRequest) {
   };
 }
 
+function unauthorized(
+  reply: FastifyReply,
+  code: string,
+  message: string
+) {
+  return reply.code(401).send({
+    success: false,
+    error: {
+      code,
+      message
+    }
+  });
+}
+
 async function createAccessToken(
   user: AuthUser,
   sessionId: string
@@ -188,7 +240,9 @@ async function createAccessToken(
     email: user.email,
     sid: sessionId
   })
-    .setProtectedHeader({ alg: "HS256" })
+    .setProtectedHeader({
+      alg: "HS256"
+    })
     .setSubject(user.id)
     .setIssuer(env.JWT_ISSUER)
     .setAudience(env.JWT_AUDIENCE)
@@ -205,13 +259,14 @@ async function createSession(
   const refreshTokenHash = hashToken(refreshToken);
 
   const refreshDuration = parseDuration(env.JWT_REFRESH_TTL);
+
   const expiresAt = new Date(
     Date.now() + refreshDuration * 1000
   );
 
   const metadata = getClientMetadata(request);
 
-  const result = await database.query<{ id: string }>(
+  const result = await database.query<SessionRow>(
     `
       INSERT INTO auth_sessions (
         user_id,
@@ -234,11 +289,15 @@ async function createSession(
     ]
   );
 
-  const sessionId = result.rows[0].id;
+  const session = result.rows[0];
+
+  if (!session) {
+    throw new Error("Failed to create authentication session");
+  }
 
   const accessToken = await createAccessToken(
     user,
-    sessionId
+    session.id
   );
 
   return {
@@ -251,41 +310,43 @@ async function createSession(
 }
 
 export async function authenticate(
-  request: AuthRequest,
+  request: FastifyRequest,
   reply: FastifyReply
 ): Promise<void> {
   const authorization = request.headers.authorization;
 
   if (!authorization?.startsWith("Bearer ")) {
-    reply.code(401).send({
-      success: false,
-      error: {
-        code: "AUTHENTICATION_REQUIRED",
-        message: "Token autentikasi diperlukan"
-      }
-    });
+    unauthorized(
+      reply,
+      "AUTHENTICATION_REQUIRED",
+      "Token autentikasi diperlukan"
+    );
     return;
   }
 
   const token = authorization.slice(7).trim();
 
   if (!token) {
-    reply.code(401).send({
-      success: false,
-      error: {
-        code: "INVALID_TOKEN",
-        message: "Token tidak valid"
-      }
-    });
+    unauthorized(
+      reply,
+      "INVALID_TOKEN",
+      "Token tidak valid"
+    );
     return;
   }
 
+  let userId: string;
+  let email: string;
+  let sessionId: string;
+
   try {
-    const { payload } = await jwtVerify(token, jwtKey, {
+    const verified = await jwtVerify(token, jwtKey, {
       issuer: env.JWT_ISSUER,
       audience: env.JWT_AUDIENCE,
       algorithms: ["HS256"]
     });
+
+    const payload = verified.payload;
 
     if (
       typeof payload.sub !== "string" ||
@@ -295,47 +356,69 @@ export async function authenticate(
       throw new Error("Invalid token claims");
     }
 
-    const session = await database.query(
-      `
-        SELECT id
-        FROM auth_sessions
-        WHERE id = $1
-          AND user_id = $2
-          AND revoked_at IS NULL
-          AND expires_at > NOW()
-      `,
-      [payload.sid, payload.sub]
-    );
-
-    if (session.rowCount !== 1) {
-      throw new Error("Session is no longer active");
-    }
-
-    const user = await database.query<AuthUser>(
-      `
-        SELECT id, email
-        FROM users
-        WHERE id = $1
-          AND is_active = TRUE
-      `,
-      [payload.sub]
-    );
-
-    if (user.rowCount !== 1) {
-      throw new Error("User is no longer active");
-    }
-
-    request.authUser = user.rows[0];
-    request.authSessionId = payload.sid;
+    userId = payload.sub;
+    email = payload.email;
+    sessionId = payload.sid;
   } catch {
-    reply.code(401).send({
-      success: false,
-      error: {
-        code: "INVALID_OR_EXPIRED_TOKEN",
-        message: "Sesi tidak valid atau sudah berakhir"
-      }
-    });
+    unauthorized(
+      reply,
+      "INVALID_OR_EXPIRED_TOKEN",
+      "Token tidak valid atau sudah berakhir"
+    );
+    return;
   }
+
+  const sessionResult = await database.query<SessionRow>(
+    `
+      SELECT id
+      FROM auth_sessions
+      WHERE id = $1
+        AND user_id = $2
+        AND revoked_at IS NULL
+        AND expires_at > NOW()
+    `,
+    [
+      sessionId,
+      userId
+    ]
+  );
+
+  if (sessionResult.rowCount !== 1) {
+    unauthorized(
+      reply,
+      "SESSION_EXPIRED",
+      "Sesi tidak aktif atau sudah berakhir"
+    );
+    return;
+  }
+
+  const userResult = await database.query<AuthUser>(
+    `
+      SELECT id, email
+      FROM users
+      WHERE id = $1
+        AND is_active = TRUE
+    `,
+    [userId]
+  );
+
+  const user = userResult.rows[0];
+
+  if (!user) {
+    unauthorized(
+      reply,
+      "USER_INACTIVE",
+      "Pengguna tidak aktif atau tidak ditemukan"
+    );
+    return;
+  }
+
+  request.authUser = {
+    id: user.id,
+    email: user.email
+  };
+
+  request.authSessionId = sessionId;
 }
 
 export async function registerAuthenticationRoutes(
@@ -425,6 +508,10 @@ export async function registerAuthenticationRoutes(
 
         const user = userResult.rows[0];
 
+        if (!user) {
+          throw new Error("Failed to create user");
+        }
+
         const refreshToken = randomBytes(48).toString("hex");
         const refreshTokenHash = hashToken(refreshToken);
 
@@ -435,7 +522,7 @@ export async function registerAuthenticationRoutes(
 
         const metadata = getClientMetadata(request);
 
-        const sessionResult = await client.query<{ id: string }>(
+        const sessionResult = await client.query<SessionRow>(
           `
             INSERT INTO auth_sessions (
               user_id,
@@ -457,6 +544,14 @@ export async function registerAuthenticationRoutes(
             expiresAt
           ]
         );
+
+        const createdSession = sessionResult.rows[0];
+
+        if (!createdSession) {
+          throw new Error(
+            "Failed to create authentication session"
+          );
+        }
 
         await client.query(
           `
@@ -481,7 +576,7 @@ export async function registerAuthenticationRoutes(
 
         const accessToken = await createAccessToken(
           user,
-          sessionResult.rows[0].id
+          createdSession.id
         );
 
         return reply.code(201).send({
@@ -553,9 +648,7 @@ export async function registerAuthenticationRoutes(
         });
       }
 
-      const userResult = await database.query<
-        AuthUser & { password_hash: string }
-      >(
+      const userResult = await database.query<LoginUserRow>(
         `
           SELECT id, email, password_hash
           FROM users
@@ -568,11 +661,42 @@ export async function registerAuthenticationRoutes(
 
       const user = userResult.rows[0];
 
-      const passwordValid = user
-        ? await verifyPassword(password, user.password_hash)
-        : false;
+      if (!user) {
+        await database.query(
+          `
+            INSERT INTO login_history (
+              user_id,
+              email_attempted,
+              ip_address,
+              user_agent,
+              login_status,
+              failure_reason
+            )
+            VALUES (NULL, $1, $2, $3, 'failed', $4)
+          `,
+          [
+            email,
+            metadata.ipAddress,
+            metadata.userAgent,
+            "invalid_credentials"
+          ]
+        );
 
-      if (!user || !passwordValid) {
+        return reply.code(401).send({
+          success: false,
+          error: {
+            code: "INVALID_CREDENTIALS",
+            message: "Email atau password salah"
+          }
+        });
+      }
+
+      const passwordValid = await verifyPassword(
+        password,
+        user.password_hash
+      );
+
+      if (!passwordValid) {
         await database.query(
           `
             INSERT INTO login_history (
@@ -586,7 +710,7 @@ export async function registerAuthenticationRoutes(
             VALUES ($1, $2, $3, $4, 'failed', $5)
           `,
           [
-            user?.id ?? null,
+            user.id,
             email,
             metadata.ipAddress,
             metadata.userAgent,
@@ -660,13 +784,11 @@ export async function registerAuthenticationRoutes(
       );
 
       if (!/^[a-f0-9]{96}$/i.test(refreshToken)) {
-        return reply.code(401).send({
-          success: false,
-          error: {
-            code: "INVALID_REFRESH_TOKEN",
-            message: "Refresh token tidak valid"
-          }
-        });
+        return unauthorized(
+          reply,
+          "INVALID_REFRESH_TOKEN",
+          "Refresh token tidak valid"
+        );
       }
 
       const tokenHash = hashToken(refreshToken);
@@ -675,9 +797,7 @@ export async function registerAuthenticationRoutes(
       try {
         await client.query("BEGIN");
 
-        const sessionResult = await client.query<
-          AuthUser & { session_id: string }
-        >(
+        const sessionResult = await client.query<RefreshSessionRow>(
           `
             SELECT
               s.id AS session_id,
@@ -699,13 +819,11 @@ export async function registerAuthenticationRoutes(
         if (!session) {
           await client.query("ROLLBACK");
 
-          return reply.code(401).send({
-            success: false,
-            error: {
-              code: "INVALID_REFRESH_TOKEN",
-              message: "Sesi tidak valid atau sudah berakhir"
-            }
-          });
+          return unauthorized(
+            reply,
+            "INVALID_REFRESH_TOKEN",
+            "Sesi tidak valid atau sudah berakhir"
+          );
         }
 
         const newRefreshToken = randomBytes(48).toString("hex");
@@ -753,7 +871,7 @@ export async function registerAuthenticationRoutes(
           }
         };
       } catch (error) {
-        await client.query("ROLLBACK");
+        await client.query("ROLLBACK").catch(() => undefined);
         throw error;
       } finally {
         client.release();
@@ -768,16 +886,15 @@ export async function registerAuthenticationRoutes(
       preHandler: authenticate
     },
     async (request, reply) => {
-      const authRequest = request as AuthRequest;
+      const sessionId = request.authSessionId;
+      const userId = request.authUser?.id;
 
-      if (!authRequest.authSessionId) {
-        return reply.code(401).send({
-          success: false,
-          error: {
-            code: "INVALID_SESSION",
-            message: "Sesi tidak valid"
-          }
-        });
+      if (!sessionId || !userId) {
+        return unauthorized(
+          reply,
+          "INVALID_SESSION",
+          "Sesi tidak valid"
+        );
       }
 
       await database.query(
@@ -791,8 +908,8 @@ export async function registerAuthenticationRoutes(
             AND revoked_at IS NULL
         `,
         [
-          authRequest.authSessionId,
-          authRequest.authUser?.id
+          sessionId,
+          userId
         ]
       );
 
@@ -810,7 +927,15 @@ export async function registerAuthenticationRoutes(
       preHandler: authenticate
     },
     async (request, reply) => {
-      const authRequest = request as AuthRequest;
+      const userId = request.authUser?.id;
+
+      if (!userId) {
+        return unauthorized(
+          reply,
+          "INVALID_SESSION",
+          "Sesi tidak valid"
+        );
+      }
 
       const result = await database.query(
         `
@@ -824,10 +949,12 @@ export async function registerAuthenticationRoutes(
           WHERE id = $1
             AND is_active = TRUE
         `,
-        [authRequest.authUser?.id]
+        [userId]
       );
 
-      if (result.rowCount !== 1) {
+      const user = result.rows[0];
+
+      if (!user) {
         return reply.code(404).send({
           success: false,
           error: {
@@ -840,7 +967,7 @@ export async function registerAuthenticationRoutes(
       return {
         success: true,
         data: {
-          user: result.rows[0]
+          user
         }
       };
     }
