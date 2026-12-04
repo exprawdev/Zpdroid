@@ -15,6 +15,7 @@ import { authSessionsSecuritySchema } from "./migrations/006_auth_sessions_secur
 import { deviceSecurityAuditSchema } from "./migrations/007_device_security_audit.js";
 import { deviceCommandsSchema } from "./migrations/008_device_commands.js";
 import { deviceConnectionsSchema } from "./migrations/009_device_connections.js";
+import { mediaStorageHlsSchema } from "./migrations/010_media_storage_hls.js";
 
 interface Migration {
   id: string;
@@ -31,7 +32,8 @@ const migrations: Migration[] = [
   authSessionsSecuritySchema,
   deviceSecurityAuditSchema,
   deviceCommandsSchema,
-  deviceConnectionsSchema
+  deviceConnectionsSchema,
+  mediaStorageHlsSchema
 ];
 
 async function runMigrations(): Promise<void> {
