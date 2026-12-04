@@ -564,6 +564,21 @@ export async function registerDeviceRoutes(
           );
         }
 
+        // REVOKE DEVICE CREDENTIALS
+        await client.query(
+          `
+            UPDATE device_credentials
+            SET
+              revoked_at = NOW(),
+              revoked_reason = 'device_unpaired',
+              updated_at = NOW()
+            WHERE device_id = $1
+              AND revoked_at IS NULL
+          `,
+          [deviceId]
+        );
+
+        // DISCONNECT DEVICE CONNECTIONS
         await client.query(
           `
             UPDATE device_connections
@@ -577,6 +592,7 @@ export async function registerDeviceRoutes(
           [deviceId]
         );
 
+        // SECURITY AUDIT
         await client.query(
           `
             INSERT INTO security_audit_logs (
@@ -600,6 +616,7 @@ export async function registerDeviceRoutes(
           ]
         );
 
+        // ACTIVITY LOG
         await client.query(
           `
             INSERT INTO activity_logs (
