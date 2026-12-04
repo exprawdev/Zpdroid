@@ -36,14 +36,19 @@ const migrations: Migration[] = [
   mediaStorageHlsSchema
 ];
 
+const MIGRATION_LOCK_ID = 741852963;
+
 async function runMigrations(): Promise<void> {
   const client = await database.connect();
+  let lockAcquired = false;
 
   try {
     await client.query(
       "SELECT pg_advisory_lock($1)",
-      [741852963]
+      [MIGRATION_LOCK_ID]
     );
+
+    lockAcquired = true;
 
     await client.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -60,13 +65,13 @@ async function runMigrations(): Promise<void> {
 
       if ((existing.rowCount ?? 0) > 0) {
         console.info(
-          \`Migration already applied: \${migration.id}\`
+          `Migration already applied: ${migration.id}`
         );
         continue;
       }
 
       console.info(
-        \`Running migration: \${migration.id}\`
+        `Running migration: ${migration.id}`
       );
 
       await client.query("BEGIN");
@@ -83,7 +88,7 @@ async function runMigrations(): Promise<void> {
         await client.query("COMMIT");
 
         console.info(
-          \`Migration completed: \${migration.id}\`
+          `Migration completed: ${migration.id}`
         );
       } catch (error) {
         await client.query("ROLLBACK");
@@ -91,13 +96,17 @@ async function runMigrations(): Promise<void> {
       }
     }
 
-    console.info("All ZPDROID migrations completed successfully.");
+    console.info(
+      "All ZPDROID migrations completed successfully."
+    );
   } finally {
     try {
-      await client.query(
-        "SELECT pg_advisory_unlock($1)",
-        [741852963]
-      );
+      if (lockAcquired) {
+        await client.query(
+          "SELECT pg_advisory_unlock($1)",
+          [MIGRATION_LOCK_ID]
+        );
+      }
     } finally {
       client.release();
     }
@@ -108,7 +117,11 @@ async function main(): Promise<void> {
   try {
     await runMigrations();
   } catch (error) {
-    console.error("ZPDROID database migration failed:", error);
+    console.error(
+      "ZPDROID database migration failed:",
+      error
+    );
+
     process.exitCode = 1;
   } finally {
     await closeDatabase();
