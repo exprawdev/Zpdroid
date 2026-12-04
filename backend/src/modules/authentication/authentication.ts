@@ -57,6 +57,10 @@ interface RefreshSessionRow extends AuthUser {
   session_id: string;
 }
 
+interface RefreshHistoryRow {
+  session_id: string;
+}
+
 declare module "fastify" {
   interface FastifyRequest {
     authUser?: AuthUser;
@@ -294,6 +298,22 @@ async function createSession(
   if (!session) {
     throw new Error("Failed to create authentication session");
   }
+
+  await database.query(
+    `
+      INSERT INTO auth_refresh_tokens (
+        session_id,
+        token_hash,
+        expires_at
+      )
+      VALUES ($1, $2, $3)
+    `,
+    [
+      session.id,
+      refreshTokenHash,
+      expiresAt
+    ]
+  );
 
   const accessToken = await createAccessToken(
     user,
@@ -555,6 +575,22 @@ export async function registerAuthenticationRoutes(
 
         await client.query(
           `
+            INSERT INTO auth_refresh_tokens (
+              session_id,
+              token_hash,
+              expires_at
+            )
+            VALUES ($1, $2, $3)
+          `,
+          [
+            createdSession.id,
+            refreshTokenHash,
+            expiresAt
+          ]
+        );
+
+        await client.query(
+          `
             INSERT INTO login_history (
               user_id,
               email_attempted,
@@ -767,7 +803,7 @@ export async function registerAuthenticationRoutes(
     }
   );
 
-  // REFRESH TOKEN ROTATION
+  // REFRESH TOKEN ROTATION WITH REUSE DETECTION
   app.post<{ Body: RefreshBody }>(
     `${prefix}/refresh`,
     {
@@ -797,26 +833,64 @@ export async function registerAuthenticationRoutes(
       try {
         await client.query("BEGIN");
 
-        const sessionResult = await client.query<RefreshSessionRow>(
-          `
-            SELECT
-              s.id AS session_id,
-              u.id,
-              u.email
-            FROM auth_sessions s
-            INNER JOIN users u ON u.id = s.user_id
-            WHERE s.refresh_token_hash = $1
-              AND s.revoked_at IS NULL
-              AND s.expires_at > NOW()
-              AND u.is_active = TRUE
-            FOR UPDATE OF s
-          `,
-          [tokenHash]
-        );
+        const sessionResult =
+          await client.query<RefreshSessionRow>(
+            `
+              SELECT
+                s.id AS session_id,
+                u.id,
+                u.email
+              FROM auth_sessions s
+              INNER JOIN users u ON u.id = s.user_id
+              WHERE s.refresh_token_hash = $1
+                AND s.revoked_at IS NULL
+                AND s.expires_at > NOW()
+                AND u.is_active = TRUE
+              FOR UPDATE OF s
+            `,
+            [tokenHash]
+          );
 
         const session = sessionResult.rows[0];
 
         if (!session) {
+          const historyResult =
+            await client.query<RefreshHistoryRow>(
+              `
+                SELECT session_id
+                FROM auth_refresh_tokens
+                WHERE token_hash = $1
+                  AND consumed_at IS NOT NULL
+                  AND expires_at > NOW()
+                LIMIT 1
+              `,
+              [tokenHash]
+            );
+
+          const historicalToken = historyResult.rows[0];
+
+          if (historicalToken) {
+            await client.query(
+              `
+                UPDATE auth_sessions
+                SET
+                  revoked_at = NOW(),
+                  revoke_reason = 'refresh_token_reuse'
+                WHERE id = $1
+                  AND revoked_at IS NULL
+              `,
+              [historicalToken.session_id]
+            );
+
+            await client.query("COMMIT");
+
+            return unauthorized(
+              reply,
+              "REFRESH_TOKEN_REUSE_DETECTED",
+              "Penggunaan ulang refresh token terdeteksi. Sesi telah dicabut."
+            );
+          }
+
           await client.query("ROLLBACK");
 
           return unauthorized(
@@ -834,6 +908,26 @@ export async function registerAuthenticationRoutes(
           parseDuration(env.JWT_REFRESH_TTL) * 1000
         );
 
+        const consumedResult = await client.query(
+          `
+            UPDATE auth_refresh_tokens
+            SET consumed_at = NOW()
+            WHERE session_id = $1
+              AND token_hash = $2
+              AND consumed_at IS NULL
+          `,
+          [
+            session.session_id,
+            tokenHash
+          ]
+        );
+
+        if (consumedResult.rowCount !== 1) {
+          throw new Error(
+            "Refresh token history is inconsistent"
+          );
+        }
+
         await client.query(
           `
             UPDATE auth_sessions
@@ -847,6 +941,22 @@ export async function registerAuthenticationRoutes(
             newRefreshHash,
             expiresAt,
             session.session_id
+          ]
+        );
+
+        await client.query(
+          `
+            INSERT INTO auth_refresh_tokens (
+              session_id,
+              token_hash,
+              expires_at
+            )
+            VALUES ($1, $2, $3)
+          `,
+          [
+            session.session_id,
+            newRefreshHash,
+            expiresAt
           ]
         );
 
