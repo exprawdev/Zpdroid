@@ -12,6 +12,10 @@ import { env } from "./config/env.js";
 import { checkDatabase } from "./config/database.js";
 import { checkRedis } from "./config/redis.js";
 
+import {
+  registerAuthenticationRoutes
+} from "./modules/authentication/authentication.js";
+
 export interface AppOptions {
   logger?: FastifyServerOptions["logger"];
 }
@@ -42,8 +46,10 @@ export async function buildApp(
     bodyLimit: env.MAX_UPLOAD_SIZE_MB * 1024 * 1024
   });
 
+  // SECURITY HEADERS
   await app.register(helmet);
 
+  // CORS
   await app.register(cors, {
     origin: env.CORS_ORIGIN.split(",").map(
       (origin) => origin.trim()
@@ -51,6 +57,7 @@ export async function buildApp(
     credentials: true
   });
 
+  // GLOBAL RATE LIMIT
   await app.register(rateLimit, {
     max: 100,
     timeWindow: "1 minute"
@@ -113,6 +120,9 @@ export async function buildApp(
       };
     }
   );
+
+  // AUTHENTICATION MODULE
+  await registerAuthenticationRoutes(app);
 
   // NOT FOUND HANDLER
   app.setNotFoundHandler(async (_request, reply) => {
