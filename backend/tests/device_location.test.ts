@@ -62,9 +62,7 @@ import {
 describe("Device Location Routes", () => {
   let app: ReturnType<typeof Fastify>;
 
-  const recordedAt = new Date(
-    "2026-12-05T00:00:00.000Z"
-  );
+  let recordedAt: Date;
 
   const locationBody = {
     latitude: -6.2,
@@ -72,13 +70,14 @@ describe("Device Location Routes", () => {
     accuracy: 12,
     altitude: 15,
     speed: 2,
-    heading: 90,
-    recordedAt: recordedAt.toISOString()
+    heading: 90
   };
 
   beforeEach(async () => {
     queryMock.mockReset();
     geofenceMock.mockReset();
+
+    recordedAt = new Date(Date.now() - 60_000);
 
     queryMock.mockResolvedValue({
       rows: [
@@ -108,11 +107,19 @@ describe("Device Location Routes", () => {
     await app.close();
   });
 
+  const createPayload = (
+    overrides: Record<string, unknown> = {}
+  ) => ({
+    ...locationBody,
+    recordedAt: recordedAt.toISOString(),
+    ...overrides
+  });
+
   it("stores a valid device location", async () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/v1/device/location",
-      payload: locationBody
+      payload: createPayload()
     });
 
     expect(response.statusCode).toBe(200);
@@ -130,10 +137,12 @@ describe("Device Location Routes", () => {
     await app.inject({
       method: "POST",
       url: "/api/v1/device/location",
-      payload: locationBody
+      payload: createPayload()
     });
 
-    const [, parameters] = queryMock.mock.calls[0];
+    expect(queryMock).toHaveBeenCalledOnce();
+
+    const parameters = queryMock.mock.calls[0][1];
 
     expect(parameters[4]).toBe(12);
   });
@@ -142,7 +151,7 @@ describe("Device Location Routes", () => {
     await app.inject({
       method: "POST",
       url: "/api/v1/device/location",
-      payload: locationBody
+      payload: createPayload()
     });
 
     expect(geofenceMock).toHaveBeenCalledOnce();
@@ -162,10 +171,9 @@ describe("Device Location Routes", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/v1/device/location",
-      payload: {
-        ...locationBody,
+      payload: createPayload({
         accuracy: -1
-      }
+      })
     });
 
     expect(response.statusCode).toBe(400);
@@ -178,10 +186,9 @@ describe("Device Location Routes", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/v1/device/location",
-      payload: {
-        ...locationBody,
+      payload: createPayload({
         latitude: 91
-      }
+      })
     });
 
     expect(response.statusCode).toBe(400);
@@ -197,7 +204,7 @@ describe("Device Location Routes", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/v1/device/location",
-      payload: locationBody
+      payload: createPayload()
     });
 
     expect(response.statusCode).toBe(200);
