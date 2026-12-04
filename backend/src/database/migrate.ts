@@ -17,6 +17,7 @@ import { deviceCommandsSchema } from "./migrations/008_device_commands.js";
 import { deviceConnectionsSchema } from "./migrations/009_device_connections.js";
 import { mediaStorageHlsSchema } from "./migrations/010_media_storage_hls.js";
 import { databaseIntegritySchema } from "./migrations/011_database_integrity.js";
+import { refreshTokenHistorySchema } from "./migrations/012_refresh_token_history.js";
 
 interface Migration {
   id: string;
@@ -35,7 +36,8 @@ const migrations: Migration[] = [
   deviceCommandsSchema,
   deviceConnectionsSchema,
   mediaStorageHlsSchema,
-  databaseIntegritySchema
+  databaseIntegritySchema,
+  refreshTokenHistorySchema
 ];
 
 const MIGRATION_LOCK_ID = 741852963;
