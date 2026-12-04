@@ -8,6 +8,10 @@ import {
   authenticateDevice
 } from "./device_authentication.js";
 
+import {
+  processGeofenceLocation
+} from "./geofence_event_engine.js";
+
 interface LocationBody {
   latitude: number;
   longitude: number;
@@ -186,6 +190,35 @@ export async function registerDeviceLocationRoutes(
         );
       }
 
+      let geofenceProcessing:
+        | "completed"
+        | "failed" = "completed";
+
+      let geofenceEvents = 0;
+
+      try {
+        const eventResult = await processGeofenceLocation({
+          deviceId: device.id,
+          userId: device.userId,
+          latitude: body.latitude,
+          longitude: body.longitude,
+          recordedAt: location.recorded_at
+        });
+
+        geofenceEvents = eventResult.total;
+      } catch (error) {
+        geofenceProcessing = "failed";
+
+        request.log.error(
+          {
+            err: error,
+            deviceId: device.id,
+            locationId: location.id
+          },
+          "Geofence event processing failed"
+        );
+      }
+
       return {
         success: true,
         message: "Lokasi perangkat berhasil diterima",
@@ -196,7 +229,11 @@ export async function registerDeviceLocationRoutes(
           longitude: body.longitude,
           accuracy: body.accuracy ?? null,
           recordedAt: location.recorded_at,
-          receivedAt: location.received_at
+          receivedAt: location.received_at,
+          geofence: {
+            processing: geofenceProcessing,
+            eventsCreated: geofenceEvents
+          }
         }
       };
     }
