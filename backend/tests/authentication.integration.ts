@@ -67,6 +67,7 @@ describe("ZPDROID Authentication Integration", () => {
   let userId = "";
   let accessToken = "";
   let refreshToken = "";
+  let previousRefreshToken = "";
 
   beforeAll(async () => {
     app = await buildApp({
@@ -199,13 +200,13 @@ describe("ZPDROID Authentication Integration", () => {
   });
 
   it("rotates the refresh token", async () => {
-    const oldRefreshToken = refreshToken;
+    previousRefreshToken = refreshToken;
 
     const response = await app.inject({
       method: "POST",
       url: "/api/v1/auth/refresh",
       payload: {
-        refreshToken: oldRefreshToken
+        refreshToken: previousRefreshToken
       }
     });
 
@@ -218,7 +219,7 @@ describe("ZPDROID Authentication Integration", () => {
     expect(body.data.refreshToken).toBeDefined();
 
     expect(body.data.refreshToken).not.toBe(
-      oldRefreshToken
+      previousRefreshToken
     );
 
     accessToken = body.data.accessToken;
@@ -226,11 +227,14 @@ describe("ZPDROID Authentication Integration", () => {
   });
 
   it("rejects reuse of the old refresh token", async () => {
+    expect(previousRefreshToken).not.toBe("");
+    expect(refreshToken).not.toBe(previousRefreshToken);
+
     const response = await app.inject({
       method: "POST",
       url: "/api/v1/auth/refresh",
       payload: {
-        refreshToken: "invalid-token"
+        refreshToken: previousRefreshToken
       }
     });
 
