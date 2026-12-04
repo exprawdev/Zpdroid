@@ -40,8 +40,32 @@ const migrations: Migration[] = [
 
 const MIGRATION_LOCK_ID = 741852963;
 
+function selectMigrations(): Migration[] {
+  const targetArgument = process.argv.find(
+    (argument) => argument.startsWith("--target=")
+  );
+
+  if (!targetArgument) {
+    return migrations;
+  }
+
+  const targetId = targetArgument.slice("--target=".length);
+
+  const targetIndex = migrations.findIndex(
+    (migration) => migration.id === targetId
+  );
+
+  if (targetIndex < 0) {
+    throw new Error(`Unknown migration target: ${targetId}`);
+  }
+
+  return migrations.slice(0, targetIndex + 1);
+}
+
 async function runMigrations(): Promise<void> {
+  const selectedMigrations = selectMigrations();
   const client = await database.connect();
+
   let lockAcquired = false;
 
   try {
@@ -59,7 +83,7 @@ async function runMigrations(): Promise<void> {
       );
     `);
 
-    for (const migration of migrations) {
+    for (const migration of selectedMigrations) {
       const existing = await client.query(
         "SELECT id FROM schema_migrations WHERE id = $1",
         [migration.id]
@@ -99,7 +123,7 @@ async function runMigrations(): Promise<void> {
     }
 
     console.info(
-      "All ZPDROID migrations completed successfully."
+      "Selected ZPDROID migrations completed successfully."
     );
   } finally {
     try {
