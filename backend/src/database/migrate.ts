@@ -12,6 +12,7 @@ import { mediaSessionsSchema } from "./migrations/003_media_sessions.js";
 import { dumpSystemSchema } from "./migrations/004_dump_system.js";
 import { notificationsSharedTextSchema } from "./migrations/005_notifications_shared_text.js";
 import { authSessionsSecuritySchema } from "./migrations/006_auth_sessions_security.js";
+import { deviceSecurityAuditSchema } from "./migrations/007_device_security_audit.js";
 
 interface Migration {
   id: string;
@@ -25,14 +26,14 @@ const migrations: Migration[] = [
   mediaSessionsSchema,
   dumpSystemSchema,
   notificationsSharedTextSchema,
-  authSessionsSecuritySchema
+  authSessionsSecuritySchema,
+  deviceSecurityAuditSchema
 ];
 
 async function runMigrations(): Promise<void> {
   const client = await database.connect();
 
   try {
-    // Prevent two migration processes from running simultaneously.
     await client.query(
       "SELECT pg_advisory_lock($1)",
       [741852963]
