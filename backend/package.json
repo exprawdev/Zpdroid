@@ -14,11 +14,12 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
+    "db:migrate": "tsx src/database/migrate.ts",
     "clean": "rm -rf dist coverage"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.2",
-    "@fastify/helmet": "^12.1.0",
+    "@fastify/helmet": "^12.0.1",
     "@fastify/multipart": "^9.0.3",
     "@fastify/rate-limit": "^10.2.1",
     "dotenv": "^16.4.7",
