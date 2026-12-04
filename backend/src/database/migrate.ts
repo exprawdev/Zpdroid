@@ -2,7 +2,10 @@
 import "dotenv/config";
 
 import { database, closeDatabase } from "../config/database.js";
+
 import { initialSchema } from "./migrations/001_initial_schema.js";
+import { locationGeofenceSchema } from "./migrations/002_location_geofence.js";
+import { mediaSessionsSchema } from "./migrations/003_media_sessions.js";
 
 interface Migration {
   id: string;
@@ -11,7 +14,9 @@ interface Migration {
 }
 
 const migrations: Migration[] = [
-  initialSchema
+  initialSchema,
+  locationGeofenceSchema,
+  mediaSessionsSchema
 ];
 
 async function runMigrations(): Promise<void> {
