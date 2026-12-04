@@ -1,5 +1,7 @@
 
-import { database } from "../config/database.js";
+import "dotenv/config";
+
+import { database, closeDatabase } from "../config/database.js";
 import { initialSchema } from "./migrations/001_initial_schema.js";
 
 interface Migration {
@@ -12,7 +14,7 @@ const migrations: Migration[] = [
   initialSchema
 ];
 
-export async function runMigrations(): Promise<void> {
+async function runMigrations(): Promise<void> {
   const client = await database.connect();
 
   try {
@@ -29,7 +31,8 @@ export async function runMigrations(): Promise<void> {
         [migration.id]
       );
 
-      if (existing.rowCount && existing.rowCount > 0) {
+      if ((existing.rowCount ?? 0) > 0) {
+        console.info(`Migration already applied: ${migration.id}`);
         continue;
       }
 
@@ -56,46 +59,16 @@ export async function runMigrations(): Promise<void> {
   }
 }
 
-export async function rollbackLastMigration(): Promise<void> {
-  const client = await database.connect();
-
+async function main(): Promise<void> {
   try {
-    const result = await client.query<{
-      id: string;
-    }>(
-      `SELECT id
-       FROM schema_migrations
-       ORDER BY executed_at DESC
-       LIMIT 1`
-    );
-
-    const lastMigration = migrations.find(
-      (migration) => migration.id === result.rows[0]?.id
-    );
-
-    if (!lastMigration) {
-      console.info("No migration available to rollback");
-      return;
-    }
-
-    await client.query("BEGIN");
-
-    try {
-      await client.query(lastMigration.down);
-
-      await client.query(
-        "DELETE FROM schema_migrations WHERE id = $1",
-        [lastMigration.id]
-      );
-
-      await client.query("COMMIT");
-
-      console.info(`Migration rolled back: ${lastMigration.id}`);
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    }
+    await runMigrations();
+    console.info("All database migrations completed.");
+  } catch (error) {
+    console.error("Database migration failed:", error);
+    process.exitCode = 1;
   } finally {
-    client.release();
+    await closeDatabase();
   }
 }
+
+void main();
