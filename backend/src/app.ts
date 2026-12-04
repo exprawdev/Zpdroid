@@ -25,6 +25,10 @@ import {
 } from "./modules/devices/device_heartbeat.js";
 
 import {
+  registerDeviceLocationRoutes
+} from "./modules/devices/device_location.js";
+
+import {
   registerPairingRoutes
 } from "./modules/pairing/pairing.js";
 
@@ -135,6 +139,9 @@ export async function buildApp(
 
   // DEVICE HEARTBEAT
   await registerDeviceHeartbeatRoutes(app);
+
+  // DEVICE LOCATION
+  await registerDeviceLocationRoutes(app);
 
   // DEVICE PAIRING
   await registerPairingRoutes(app);
