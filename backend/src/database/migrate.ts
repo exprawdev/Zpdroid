@@ -19,6 +19,7 @@ import { mediaStorageHlsSchema } from "./migrations/010_media_storage_hls.js";
 import { databaseIntegritySchema } from "./migrations/011_database_integrity.js";
 import { refreshTokenHistorySchema } from "./migrations/012_refresh_token_history.js";
 import { deviceCredentialsSchema } from "./migrations/013_device_credentials.js";
+import { pairingCredentialHandoffSchema } from "./migrations/014_pairing_credential_handoff.js";
 
 interface Migration {
   id: string;
@@ -39,7 +40,8 @@ const migrations: Migration[] = [
   mediaStorageHlsSchema,
   databaseIntegritySchema,
   refreshTokenHistorySchema,
-  deviceCredentialsSchema
+  deviceCredentialsSchema,
+  pairingCredentialHandoffSchema
 ];
 
 const MIGRATION_LOCK_ID = 741852963;
