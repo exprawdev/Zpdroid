@@ -12,6 +12,7 @@ export interface HlsAccessInput {
   userId: string;
   resource: HlsAccessResource;
   filename?: string;
+  ipAddress?: string;
 }
 
 export interface AuthorizedHlsResource {
@@ -268,6 +269,38 @@ export async function authorizeHlsResource(
         "File HLS tidak valid atau kosong"
       );
     }
+
+    // MEDIA ACCESS AUDIT
+    await client.query(
+      `
+        INSERT INTO media_access_logs (
+          stream_id,
+          user_id,
+          access_type,
+          access_status,
+          ip_address,
+          details
+        )
+        VALUES (
+          $1,
+          $2,
+          'stream',
+          'success',
+          $3,
+          $4::jsonb
+        )
+      `,
+      [
+        stream.id,
+        input.userId,
+        input.ipAddress ?? null,
+        JSON.stringify({
+          resource: input.resource,
+          filename,
+          mediaType: stream.stream_type
+        })
+      ]
+    );
 
     await client.query("COMMIT");
 
