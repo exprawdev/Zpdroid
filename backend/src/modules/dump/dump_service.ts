@@ -252,39 +252,78 @@ export async function updateDumpSettings(
     }
   }
 
+  const isGlobal = deviceId === null;
+
+  const upsertSql = isGlobal
+    ? `
+        INSERT INTO dump_settings (
+          user_id,
+          device_id,
+          enabled,
+          max_size_mb,
+          retention_days,
+          auto_upload,
+          updated_at
+        )
+        VALUES ($1, NULL, $2, $3, $4, $5, NOW())
+        ON CONFLICT (user_id) WHERE device_id IS NULL
+        DO UPDATE SET
+          enabled = EXCLUDED.enabled,
+          max_size_mb = EXCLUDED.max_size_mb,
+          retention_days = EXCLUDED.retention_days,
+          auto_upload = EXCLUDED.auto_upload,
+          updated_at = NOW()
+        RETURNING
+          enabled,
+          max_size_mb,
+          retention_days,
+          auto_upload
+      `
+    : `
+        INSERT INTO dump_settings (
+          user_id,
+          device_id,
+          enabled,
+          max_size_mb,
+          retention_days,
+          auto_upload,
+          updated_at
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, NOW())
+        ON CONFLICT (user_id, device_id)
+        DO UPDATE SET
+          enabled = EXCLUDED.enabled,
+          max_size_mb = EXCLUDED.max_size_mb,
+          retention_days = EXCLUDED.retention_days,
+          auto_upload = EXCLUDED.auto_upload,
+          updated_at = NOW()
+        RETURNING
+          enabled,
+          max_size_mb,
+          retention_days,
+          auto_upload
+      `;
+
+  const queryValues = isGlobal
+    ? [
+        userId,
+        settings.enabled,
+        settings.maxSizeMb,
+        settings.retentionDays,
+        settings.autoUpload
+      ]
+    : [
+        userId,
+        deviceId,
+        settings.enabled,
+        settings.maxSizeMb,
+        settings.retentionDays,
+        settings.autoUpload
+      ];
+
   const result = await database.query<DumpSettingsRow>(
-    `
-      INSERT INTO dump_settings (
-        user_id,
-        device_id,
-        enabled,
-        max_size_mb,
-        retention_days,
-        auto_upload,
-        updated_at
-      )
-      VALUES ($1, $2, $3, $4, $5, $6, NOW())
-      ON CONFLICT (user_id, device_id)
-      DO UPDATE SET
-        enabled = EXCLUDED.enabled,
-        max_size_mb = EXCLUDED.max_size_mb,
-        retention_days = EXCLUDED.retention_days,
-        auto_upload = EXCLUDED.auto_upload,
-        updated_at = NOW()
-      RETURNING
-        enabled,
-        max_size_mb,
-        retention_days,
-        auto_upload
-    `,
-    [
-      userId,
-      deviceId,
-      settings.enabled,
-      settings.maxSizeMb,
-      settings.retentionDays,
-      settings.autoUpload
-    ]
+    upsertSql,
+    queryValues
   );
 
   const saved = result.rows[0];
