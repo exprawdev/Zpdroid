@@ -52,10 +52,7 @@ describe("Global DUMP Settings", () => {
     });
 
     expect(queryMock).toHaveBeenCalledOnce();
-
-    expect(queryMock.mock.calls[0][1]).toEqual([
-      USER_ID
-    ]);
+    expect(queryMock.mock.calls[0][1]).toEqual([USER_ID]);
   });
 
   it("reads saved global settings and enforces server limits", async () => {
@@ -82,21 +79,32 @@ describe("Global DUMP Settings", () => {
   });
 
   it("keeps DUMP disabled when the server disables it", async () => {
-    queryMock.mockResolvedValueOnce({
-      rows: [
-        {
-          enabled: true,
-          max_size_mb: 10,
-          retention_days: 7,
-          auto_upload: false
-        }
-      ],
-      rowCount: 1
-    });
+    process.env.DUMP_ENABLED = "false";
+    vi.resetModules();
 
-    const settings = await getGlobalDumpSettings(USER_ID);
+    try {
+      const { getGlobalDumpSettings: getSettings } =
+        await import("../src/modules/dump/dump_global_settings.js");
 
-    expect(settings.enabled).toBe(env.DUMP_ENABLED);
+      queryMock.mockResolvedValueOnce({
+        rows: [
+          {
+            enabled: true,
+            max_size_mb: 10,
+            retention_days: 7,
+            auto_upload: false
+          }
+        ],
+        rowCount: 1
+      });
+
+      const settings = await getSettings(USER_ID);
+
+      expect(settings.enabled).toBe(false);
+    } finally {
+      process.env.DUMP_ENABLED = "true";
+      vi.resetModules();
+    }
   });
 
   it("rejects an invalid user ID without querying the database", async () => {
