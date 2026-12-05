@@ -28,6 +28,7 @@ export type DumpEventType =
   | "expired";
 
 export interface CreateDumpReportInput {
+  id?: string;
   userId: string;
   deviceId: string;
   reportName: string;
@@ -316,6 +317,13 @@ export async function createDumpReport(
     throw new Error("Invalid user or device ID");
   }
 
+  if (
+    input.id !== undefined &&
+    !validateUuid(input.id)
+  ) {
+    throw new Error("Invalid DUMP report ID");
+  }
+
   if (!validateReportType(input.reportType)) {
     throw new Error("Invalid DUMP report type");
   }
@@ -397,6 +405,7 @@ export async function createDumpReport(
     const result = await client.query<DumpReportRow>(
       `
         INSERT INTO dump_reports (
+          id,
           user_id,
           device_id,
           report_name,
@@ -412,14 +421,16 @@ export async function createDumpReport(
           expires_at
         )
         VALUES (
-          $1, $2, $3, $4, $5, $6, $7,
-          $8, 'sha256', $9, 'pending',
-          $10::jsonb,
-          COALESCE($11, NOW() + ($12 * INTERVAL '1 day'))
+          COALESCE($1::uuid, gen_random_uuid()),
+          $2, $3, $4, $5, $6, $7, $8,
+          $9, 'sha256', $10, 'pending',
+          $11::jsonb,
+          COALESCE($12, NOW() + ($13 * INTERVAL '1 day'))
         )
         RETURNING *
       `,
       [
+        input.id ?? null,
         input.userId,
         input.deviceId,
         input.reportName.trim(),
