@@ -12,46 +12,17 @@ import {
   closeRedis
 } from "./config/redis.js";
 import {
-  cleanupExpiredDumpReports
-} from "./modules/dump/dump_retention.js";
-
-const DUMP_RETENTION_INTERVAL_MS =
-  6 * 60 * 60 * 1000;
+  startDumpRetentionScheduler,
+  type DumpRetentionScheduler
+} from "./modules/dump/dump_retention_scheduler.js";
 
 async function startServer(): Promise<void> {
   let app: Awaited<ReturnType<typeof buildApp>> | undefined;
-  let shuttingDown = false;
-
-  let retentionTimer:
-    | ReturnType<typeof setInterval>
+  let retentionScheduler:
+    | DumpRetentionScheduler
     | undefined;
 
-  let retentionTask: Promise<void> | undefined;
-
-  const runDumpRetention = (): Promise<void> => {
-    if (shuttingDown || retentionTask) {
-      return retentionTask ?? Promise.resolve();
-    }
-
-    retentionTask = cleanupExpiredDumpReports()
-      .then((result) => {
-        app?.log.info(
-          result,
-          "DUMP retention cleanup completed"
-        );
-      })
-      .catch((error: unknown) => {
-        app?.log.error(
-          { err: error },
-          "DUMP retention cleanup failed"
-        );
-      })
-      .finally(() => {
-        retentionTask = undefined;
-      });
-
-    return retentionTask;
-  };
+  let shuttingDown = false;
 
   const shutdown = async (signal: string): Promise<void> => {
     if (shuttingDown) return;
@@ -62,15 +33,9 @@ async function startServer(): Promise<void> {
       "ZPDROID backend shutting down"
     );
 
-    if (retentionTimer) {
-      clearInterval(retentionTimer);
-      retentionTimer = undefined;
-    }
-
     try {
-      if (retentionTask) {
-        await retentionTask;
-      }
+      await retentionScheduler?.stop();
+      retentionScheduler = undefined;
 
       if (app) {
         await app.close();
@@ -120,22 +85,20 @@ async function startServer(): Promise<void> {
       "ZPDROID backend is running"
     );
 
-    await runDumpRetention();
-
-    retentionTimer = setInterval(() => {
-      void runDumpRetention();
-    }, DUMP_RETENTION_INTERVAL_MS);
-
-    retentionTimer.unref();
+    retentionScheduler = startDumpRetentionScheduler(
+      app.log
+    );
   } catch (error) {
     console.error("Unable to start ZPDROID backend:", error);
 
-    if (retentionTimer) {
-      clearInterval(retentionTimer);
-    }
-
-    if (retentionTask) {
-      await retentionTask;
+    try {
+      await retentionScheduler?.stop();
+      retentionScheduler = undefined;
+    } catch (stopError) {
+      console.error(
+        "DUMP retention scheduler shutdown failed:",
+        stopError
+      );
     }
 
     if (app) {
