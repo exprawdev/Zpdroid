@@ -1,0 +1,63 @@
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/network/api_client.dart';
+import '../../../../core/storage/secure_storage_service.dart';
+import '../../data/auth_repository.dart';
+
+final apiClientProvider = Provider<ApiClient>((ref) {
+  return ApiClient();
+});
+
+final secureStorageProvider = Provider<SecureStorageService>((ref) {
+  return SecureStorageService();
+});
+
+final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  return AuthRepository(
+    apiClient: ref.watch(apiClientProvider),
+    storage: ref.watch(secureStorageProvider),
+  );
+});
+
+final authProvider =
+    AsyncNotifierProvider<AuthNotifier, bool>(AuthNotifier.new);
+
+class AuthNotifier extends AsyncNotifier<bool> {
+  @override
+  Future<bool> build() async {
+    final repository = ref.read(authRepositoryProvider);
+    final token = await repository.getAccessToken();
+
+    if (token == null || token.isEmpty) {
+      return false;
+    }
+
+    ref.read(apiClientProvider).setAccessToken(token);
+    return true;
+  }
+
+  Future<void> login({
+    required String email,
+    required String password,
+  }) async {
+    state = const AsyncLoading();
+
+    state = await AsyncValue.guard(() async {
+      await ref.read(authRepositoryProvider).login(
+            email: email,
+            password: password,
+          );
+      return true;
+    });
+  }
+
+  Future<void> logout() async {
+    state = const AsyncLoading();
+
+    state = await AsyncValue.guard(() async {
+      await ref.read(authRepositoryProvider).logout();
+      return false;
+    });
+  }
+}
