@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/section_header.dart';
+import '../../auth/presentation/widgets/logout_button.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -72,21 +73,8 @@ class SettingsPage extends StatelessWidget {
             onTap: () {},
           ),
           const SizedBox(height: 24),
-          Card(
-            child: ListTile(
-              leading: const Icon(
-                Icons.logout_rounded,
-                color: AppTheme.danger,
-              ),
-              title: const Text(
-                'Sign Out',
-                style: TextStyle(
-                  color: AppTheme.danger,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              onTap: () {},
-            ),
+          const Card(
+            child: LogoutButton(),
           ),
         ],
       ),
