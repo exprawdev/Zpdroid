@@ -40,6 +40,10 @@ import {
   registerPairingRoutes
 } from "./modules/pairing/pairing.js";
 
+import {
+  registerDumpRoutes
+} from "./modules/dump/dump_routes.js";
+
 export interface AppOptions {
   logger?: FastifyServerOptions["logger"];
 }
@@ -159,6 +163,9 @@ export async function buildApp(
 
   // DEVICE PAIRING
   await registerPairingRoutes(app);
+
+  // DUMP DIAGNOSTIC API
+  await registerDumpRoutes(app);
 
   app.setNotFoundHandler(async (_request, reply) => {
     return reply.code(404).send({
