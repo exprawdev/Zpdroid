@@ -45,8 +45,17 @@ const DEVICE_ID =
 const REPORT_ID =
   "33333333-3333-4333-8333-333333333333";
 
+const SECOND_REPORT_ID =
+  "44444444-4444-4444-8444-444444444444";
+
 const REPORT = {
   id: REPORT_ID,
+  user_id: USER_ID,
+  device_id: DEVICE_ID
+};
+
+const SECOND_REPORT = {
+  id: SECOND_REPORT_ID,
   user_id: USER_ID,
   device_id: DEVICE_ID
 };
@@ -142,9 +151,8 @@ describe("DUMP retention cleanup", () => {
     expect(clientReleaseMock).toHaveBeenCalledOnce();
   });
 
-  it("rolls back and counts a failed file deletion", async () => {
+  it("rolls back failed file deletion", async () => {
     clientQueryMock.mockReset();
-
     deleteDumpFileMock.mockRejectedValue(
       new Error("Filesystem deletion failed")
     );
@@ -166,15 +174,6 @@ describe("DUMP retention cleanup", () => {
     });
 
     expect(clientQueryMock).toHaveBeenCalledWith("ROLLBACK");
-
-    expect(
-      clientQueryMock.mock.calls.some(
-        call =>
-          typeof call[0] === "string" &&
-          call[0].includes("UPDATE dump_reports")
-      )
-    ).toBe(false);
-
     expect(clientReleaseMock).toHaveBeenCalledOnce();
   });
 
@@ -191,6 +190,113 @@ describe("DUMP retention cleanup", () => {
     });
 
     expect(clientQueryMock).toHaveBeenCalledWith("COMMIT");
+  });
+
+  it("rolls back when the report status update fails", async () => {
+    clientQueryMock.mockReset();
+
+    clientQueryMock
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({
+        rows: [REPORT]
+      })
+      .mockRejectedValueOnce(
+        new Error("Status update failed")
+      )
+      .mockResolvedValueOnce({});
+
+    const result = await cleanupExpiredDumpReports();
+
+    expect(result).toEqual({
+      scanned: 1,
+      deleted: 0,
+      failed: 1,
+      skipped: 0
+    });
+
+    expect(clientQueryMock).toHaveBeenCalledWith("ROLLBACK");
+    expect(clientReleaseMock).toHaveBeenCalledOnce();
+  });
+
+  it("rolls back when expiration event insertion fails", async () => {
+    clientQueryMock.mockReset();
+
+    clientQueryMock
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({
+        rows: [REPORT]
+      })
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: REPORT_ID }]
+      })
+      .mockRejectedValueOnce(
+        new Error("Event insertion failed")
+      )
+      .mockResolvedValueOnce({});
+
+    const result = await cleanupExpiredDumpReports();
+
+    expect(result).toEqual({
+      scanned: 1,
+      deleted: 0,
+      failed: 1,
+      skipped: 0
+    });
+
+    expect(clientQueryMock).toHaveBeenCalledWith("ROLLBACK");
+    expect(clientReleaseMock).toHaveBeenCalledOnce();
+  });
+
+  it("continues processing the next report after one report fails", async () => {
+    databaseQueryMock.mockResolvedValue({
+      rows: [REPORT, SECOND_REPORT]
+    });
+
+    const firstClientQuery = vi.fn()
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({
+        rows: [REPORT]
+      })
+      .mockRejectedValueOnce(
+        new Error("First report update failed")
+      )
+      .mockResolvedValueOnce({});
+
+    const secondClientQuery = vi.fn()
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({
+        rows: [SECOND_REPORT]
+      })
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id: SECOND_REPORT_ID }]
+      })
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({});
+
+    databaseConnectMock
+      .mockReset()
+      .mockResolvedValueOnce({
+        query: firstClientQuery,
+        release: vi.fn()
+      })
+      .mockResolvedValueOnce({
+        query: secondClientQuery,
+        release: vi.fn()
+      });
+
+    const result = await cleanupExpiredDumpReports();
+
+    expect(result).toEqual({
+      scanned: 2,
+      deleted: 1,
+      failed: 1,
+      skipped: 0
+    });
+
+    expect(firstClientQuery).toHaveBeenCalledWith("ROLLBACK");
+    expect(secondClientQuery).toHaveBeenCalledWith("COMMIT");
   });
 
   it("uses the requested batch size", async () => {
