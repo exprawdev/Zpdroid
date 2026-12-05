@@ -42,6 +42,7 @@ process.env.DATABASE_PASSWORD = "test_database_password";
 process.env.JWT_SECRET =
   "test_only_secret_key_for_zpdroid_backend_123456789";
 process.env.API_PREFIX = "/api/v1";
+process.env.DUMP_ENABLED = "false";
 
 import {
   registerDumpRoutes
@@ -139,6 +140,32 @@ describe("DUMP API Routes", () => {
     expect(queryMock).not.toHaveBeenCalled();
   });
 
+  it("rejects an invalid device ID on the upload endpoint", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/v1/dump/devices/invalid/reports"
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe(
+      "INVALID_DEVICE_ID"
+    );
+    expect(queryMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects uploads when DUMP is globally disabled", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/api/v1/dump/devices/${DEVICE_ID}/reports`
+    });
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json().error.code).toBe(
+      "DUMP_DISABLED"
+    );
+    expect(queryMock).not.toHaveBeenCalled();
+  });
+
   it("returns 404 when the device is not owned by the user", async () => {
     queryMock.mockResolvedValueOnce({
       rows: [],
@@ -183,7 +210,6 @@ describe("DUMP API Routes", () => {
       "INVALID_DUMP_SETTINGS"
     );
 
-    // Only the ownership query should run.
     expect(queryMock).toHaveBeenCalledOnce();
   });
 
@@ -263,7 +289,6 @@ describe("DUMP API Routes", () => {
       "diagnostic"
     );
 
-    // Internal storage path and file hash must not be exposed.
     expect(body.data.report.storagePath).toBeUndefined();
     expect(body.data.report.fileHash).toBeUndefined();
   });
