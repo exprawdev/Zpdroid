@@ -376,6 +376,7 @@ export async function registerDumpRoutes(
 
       try {
         report = await createDumpReport({
+          id: reportId,
           userId,
           deviceId,
           reportName: fileName.replace(/\.[^.]+$/, "").slice(0, 180) || "DUMP Report",
