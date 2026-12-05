@@ -1,4 +1,5 @@
 
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/network/api_client.dart';
@@ -27,14 +28,27 @@ class AuthNotifier extends AsyncNotifier<bool> {
   @override
   Future<bool> build() async {
     final repository = ref.read(authRepositoryProvider);
+    final apiClient = ref.read(apiClientProvider);
+    final storage = ref.read(secureStorageProvider);
+
     final token = await repository.getAccessToken();
 
     if (token == null || token.isEmpty) {
       return false;
     }
 
-    ref.read(apiClientProvider).setAccessToken(token);
-    return true;
+    try {
+      await repository.getCurrentUser();
+      return true;
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 401) {
+        apiClient.clearAccessToken();
+        await storage.clearTokens();
+        return false;
+      }
+
+      rethrow;
+    }
   }
 
   Future<void> login({
