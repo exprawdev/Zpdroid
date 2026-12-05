@@ -219,7 +219,7 @@ describe("DUMP Service", () => {
       expect(queryMock).toHaveBeenCalledOnce();
     });
 
-    it("saves settings and returns server-enforced limits", async () => {
+    it("saves device settings and returns server-enforced limits", async () => {
       queryMock
         .mockResolvedValueOnce({
           rows: [{ id: DEVICE_ID }],
@@ -260,6 +260,53 @@ describe("DUMP Service", () => {
       expect(queryMock.mock.calls[1][1]).toEqual([
         USER_ID,
         DEVICE_ID,
+        true,
+        50,
+        30,
+        false
+      ]);
+    });
+
+    it("upserts global settings using the partial unique index", async () => {
+      queryMock.mockResolvedValueOnce({
+        rows: [
+          {
+            enabled: true,
+            max_size_mb: 50,
+            retention_days: 30,
+            auto_upload: false
+          }
+        ],
+        rowCount: 1
+      });
+
+      const settings = await updateDumpSettings(
+        USER_ID,
+        null,
+        validSettings
+      );
+
+      expect(settings).toEqual({
+        enabled: true,
+        maxSizeMb: 25,
+        retentionDays: 30,
+        autoUpload: false
+      });
+
+      expect(queryMock).toHaveBeenCalledOnce();
+
+      const [sql, values] = queryMock.mock.calls[0];
+
+      expect(sql).toContain(
+        "ON CONFLICT (user_id) WHERE device_id IS NULL"
+      );
+
+      expect(sql).not.toContain(
+        "ON CONFLICT (user_id, device_id)"
+      );
+
+      expect(values).toEqual([
+        USER_ID,
         true,
         50,
         30,
