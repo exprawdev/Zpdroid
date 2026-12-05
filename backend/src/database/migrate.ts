@@ -22,6 +22,7 @@ import { deviceCredentialsSchema } from "./migrations/013_device_credentials.js"
 import { pairingCredentialHandoffSchema } from "./migrations/014_pairing_credential_handoff.js";
 import { geofenceEventPaginationIndexSchema } from "./migrations/015_geofence_event_pagination_index.js";
 import { deviceLocationPaginationIndexSchema } from "./migrations/016_device_location_pagination_index.js";
+import { dumpSettingsGlobalUniqueSchema } from "./migrations/017_dump_settings_global_unique.js";
 
 interface Migration {
   id: string;
@@ -45,7 +46,8 @@ const migrations: Migration[] = [
   deviceCredentialsSchema,
   pairingCredentialHandoffSchema,
   geofenceEventPaginationIndexSchema,
-  deviceLocationPaginationIndexSchema
+  deviceLocationPaginationIndexSchema,
+  dumpSettingsGlobalUniqueSchema
 ];
 
 const MIGRATION_LOCK_ID = 741852963;
