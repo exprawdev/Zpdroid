@@ -1,3 +1,4 @@
+
 import { z } from "zod";
 
 const booleanValue = z
@@ -52,6 +53,21 @@ const environmentSchema = z.object({
   PAIRING_CODE_TTL_SECONDS: z.coerce.number().int().positive().default(300),
   PAIRING_SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(600),
   PAIRING_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+
+  // API RATE LIMITING
+  RATE_LIMIT_MAX: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(10000)
+    .default(100),
+
+  RATE_LIMIT_TIME_WINDOW_MS: z.coerce
+    .number()
+    .int()
+    .min(1000)
+    .max(3600000)
+    .default(60000),
 
   STORAGE_DRIVER: z.enum(["local"]).default("local"),
   STORAGE_PATH: z.string().default("./storage"),
