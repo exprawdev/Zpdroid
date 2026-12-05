@@ -38,17 +38,6 @@ function errorResponse(
   };
 }
 
-function sendHlsError(
-  reply: Parameters<
-    Parameters<FastifyInstance["get"]>[1] extends never
-      ? never
-      : never
-  >[0],
-  error: unknown
-): never {
-  throw error;
-}
-
 export async function registerHlsRoutes(
   app: FastifyInstance
 ): Promise<void> {
@@ -90,7 +79,8 @@ export async function registerHlsRoutes(
         const resource = await authorizeHlsResource({
           streamId,
           userId,
-          resource: "playlist"
+          resource: "playlist",
+          ipAddress: request.ip
         });
 
         reply
@@ -165,7 +155,8 @@ export async function registerHlsRoutes(
           streamId,
           userId,
           resource: "segment",
-          filename
+          filename,
+          ipAddress: request.ip
         });
 
         reply
