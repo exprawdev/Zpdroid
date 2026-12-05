@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../../dashboard/presentation/dashboard_page.dart';
+import '../../devices/presentation/devices_page.dart';
 import '../../../core/theme/app_theme.dart';
 
 class MainShell extends StatefulWidget {
@@ -16,10 +17,7 @@ class _MainShellState extends State<MainShell> {
 
   static const List<Widget> pages = [
     DashboardPage(),
-    _PlaceholderPage(
-      title: 'Devices',
-      icon: Icons.devices_rounded,
-    ),
+    DevicesPage(),
     _PlaceholderPage(
       title: 'Activity',
       icon: Icons.history_rounded,
