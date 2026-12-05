@@ -16,6 +16,7 @@ import {
   getDumpSettings,
   listDumpReports,
   ownsDumpDevice,
+  recordDumpDownload,
   updateDumpReportStatus,
   updateDumpSettings,
   type DumpReportRow,
@@ -454,6 +455,184 @@ export async function registerDumpRoutes(
           }
         }
       });
+    }
+  );
+
+  // DOWNLOAD VERIFIED DUMP REPORT
+  app.get<{
+    Params: DumpParams;
+  }>(
+    `${prefix}/reports/:reportId/download`,
+    {
+      preHandler: authenticate
+    },
+    async (request, reply) => {
+      const userId = request.authUser?.id;
+      const { reportId } = request.params;
+
+      if (!userId) {
+        return reply.code(401).send(
+          errorResponse(
+            "AUTHENTICATION_REQUIRED",
+            "Autentikasi diperlukan"
+          )
+        );
+      }
+
+      if (!UUID_PATTERN.test(reportId)) {
+        return reply.code(400).send(
+          errorResponse(
+            "INVALID_REPORT_ID",
+            "ID laporan DUMP tidak valid"
+          )
+        );
+      }
+
+      if (!env.DUMP_ENABLED) {
+        return reply.code(503).send(
+          errorResponse(
+            "DUMP_DISABLED",
+            "Fitur DUMP sedang dinonaktifkan oleh server"
+          )
+        );
+      }
+
+      const report = await getDumpReport(
+        userId,
+        reportId
+      );
+
+      if (!report) {
+        return reply.code(404).send(
+          errorResponse(
+            "DUMP_REPORT_NOT_FOUND",
+            "Laporan DUMP tidak ditemukan"
+          )
+        );
+      }
+
+      if (report.status !== "verified") {
+        return reply.code(409).send(
+          errorResponse(
+            "DUMP_REPORT_NOT_VERIFIED",
+            "Hanya laporan DUMP yang telah diverifikasi yang dapat diunduh"
+          )
+        );
+      }
+
+      if (
+        report.expires_at !== null &&
+        new Date(report.expires_at).getTime() <= Date.now()
+      ) {
+        return reply.code(410).send(
+          errorResponse(
+            "DUMP_REPORT_EXPIRED",
+            "Masa penyimpanan laporan DUMP telah berakhir"
+          )
+        );
+      }
+
+      if (
+        report.hash_algorithm !== "sha256" ||
+        !/^[a-f0-9]{64}$/i.test(report.file_hash)
+      ) {
+        return reply.code(500).send(
+          errorResponse(
+            "DUMP_REPORT_HASH_INVALID",
+            "Metadata integritas laporan DUMP tidak valid"
+          )
+        );
+      }
+
+      const expectedSize = Number(
+        report.file_size_bytes
+      );
+
+      if (
+        !Number.isSafeInteger(expectedSize) ||
+        expectedSize <= 0
+      ) {
+        return reply.code(500).send(
+          errorResponse(
+            "DUMP_REPORT_SIZE_INVALID",
+            "Metadata ukuran laporan DUMP tidak valid"
+          )
+        );
+      }
+
+      if (!ALLOWED_MIME_TYPES.has(report.mime_type)) {
+        return reply.code(415).send(
+          errorResponse(
+            "UNSUPPORTED_DUMP_MIME_TYPE",
+            "Tipe file laporan DUMP tidak didukung"
+          )
+        );
+      }
+
+      let storedFile;
+
+      try {
+        storedFile = await readDumpFile({
+          userId,
+          deviceId: report.device_id,
+          reportId,
+          maxSizeMb: env.DUMP_MAX_SIZE_MB
+        });
+      } catch {
+        return reply.code(500).send(
+          errorResponse(
+            "DUMP_FILE_READ_FAILED",
+            "File laporan DUMP tidak dapat dibaca dari penyimpanan"
+          )
+        );
+      }
+
+      const integrityValid =
+        storedFile.fileSizeBytes === expectedSize &&
+        storedFile.fileHash.toLowerCase() ===
+          report.file_hash.toLowerCase();
+
+      if (!integrityValid) {
+        return reply.code(500).send(
+          errorResponse(
+            "DUMP_FILE_INTEGRITY_FAILED",
+            "Ukuran atau hash file tidak cocok dengan metadata laporan"
+          )
+        );
+      }
+
+      const downloadRecorded = await recordDumpDownload(
+        userId,
+        reportId
+      );
+
+      if (!downloadRecorded) {
+        return reply.code(409).send(
+          errorResponse(
+            "DUMP_REPORT_NOT_DOWNLOADABLE",
+            "Laporan tidak lagi memenuhi syarat untuk diunduh"
+          )
+        );
+      }
+
+      const fileName =
+        sanitizeFileName(report.file_name) ??
+        `${reportId}.dump`;
+
+      reply
+        .header("Content-Type", report.mime_type)
+        .header(
+          "Content-Disposition",
+          `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`
+        )
+        .header(
+          "Content-Length",
+          String(storedFile.fileSizeBytes)
+        )
+        .header("Cache-Control", "no-store")
+        .header("X-Content-Type-Options", "nosniff");
+
+      return reply.send(storedFile.content);
     }
   );
 
