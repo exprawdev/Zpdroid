@@ -1,5 +1,4 @@
-
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { rename, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 
 import { database } from "../../config/database.js";
@@ -93,6 +92,12 @@ export async function generateHlsPlaylist(
     };
   });
 
+  const firstSegment = safeSegments.at(0);
+
+  if (!firstSegment) {
+    throw new Error("Segmen HLS pertama tidak tersedia");
+  }
+
   const targetDuration = Math.max(
     1,
     Math.ceil(
@@ -100,7 +105,7 @@ export async function generateHlsPlaylist(
     )
   );
 
-  const mediaSequence = safeSegments[0].segmentNumber;
+  const mediaSequence = firstSegment.segmentNumber;
 
   const lines = [
     "#EXTM3U",
