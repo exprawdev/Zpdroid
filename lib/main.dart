@@ -1,12 +1,17 @@
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/app_theme.dart';
-import 'features/shell/presentation/main_shell.dart';
+import 'features/auth/presentation/auth_gate.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const ZPDROIDApp());
+  runApp(
+    const ProviderScope(
+      child: ZPDROIDApp(),
+    ),
+  );
 }
 
 class ZPDROIDApp extends StatelessWidget {
@@ -18,7 +23,7 @@ class ZPDROIDApp extends StatelessWidget {
       title: 'ZPDROID',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark,
-      home: const MainShell(),
+      home: const AuthGate(),
     );
   }
 }
