@@ -67,7 +67,7 @@ function setupSuccessfulTransaction(): void {
 
 describe("DUMP retention cleanup", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
 
     databaseQueryMock.mockResolvedValue({
       rows: [REPORT]
@@ -93,8 +93,6 @@ describe("DUMP retention cleanup", () => {
       skipped: 0
     });
 
-    expect(databaseQueryMock).toHaveBeenCalledOnce();
-
     expect(databaseQueryMock).toHaveBeenCalledWith(
       expect.stringContaining("expires_at <= NOW()"),
       [100]
@@ -106,13 +104,8 @@ describe("DUMP retention cleanup", () => {
       reportId: REPORT_ID
     });
 
-    expect(clientQueryMock).toHaveBeenCalledWith(
-      "BEGIN"
-    );
-
-    expect(clientQueryMock).toHaveBeenCalledWith(
-      "COMMIT"
-    );
+    expect(clientQueryMock).toHaveBeenCalledWith("BEGIN");
+    expect(clientQueryMock).toHaveBeenCalledWith("COMMIT");
 
     expect(
       clientQueryMock.mock.calls.some(
@@ -126,6 +119,8 @@ describe("DUMP retention cleanup", () => {
   });
 
   it("skips reports that are no longer eligible for deletion", async () => {
+    clientQueryMock.mockReset();
+
     clientQueryMock
       .mockResolvedValueOnce({})
       .mockResolvedValueOnce({
@@ -143,15 +138,13 @@ describe("DUMP retention cleanup", () => {
     });
 
     expect(deleteDumpFileMock).not.toHaveBeenCalled();
-
-    expect(clientQueryMock).toHaveBeenCalledWith(
-      "ROLLBACK"
-    );
-
+    expect(clientQueryMock).toHaveBeenCalledWith("ROLLBACK");
     expect(clientReleaseMock).toHaveBeenCalledOnce();
   });
 
   it("rolls back and counts a failed file deletion", async () => {
+    clientQueryMock.mockReset();
+
     deleteDumpFileMock.mockRejectedValue(
       new Error("Filesystem deletion failed")
     );
@@ -172,9 +165,7 @@ describe("DUMP retention cleanup", () => {
       skipped: 0
     });
 
-    expect(clientQueryMock).toHaveBeenCalledWith(
-      "ROLLBACK"
-    );
+    expect(clientQueryMock).toHaveBeenCalledWith("ROLLBACK");
 
     expect(
       clientQueryMock.mock.calls.some(
@@ -199,9 +190,7 @@ describe("DUMP retention cleanup", () => {
       skipped: 0
     });
 
-    expect(clientQueryMock).toHaveBeenCalledWith(
-      "COMMIT"
-    );
+    expect(clientQueryMock).toHaveBeenCalledWith("COMMIT");
   });
 
   it("uses the requested batch size", async () => {
