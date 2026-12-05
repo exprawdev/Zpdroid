@@ -7,6 +7,7 @@ import Fastify, {
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
+import multipart from "@fastify/multipart";
 
 import { env } from "./config/env.js";
 import { checkDatabase } from "./config/database.js";
@@ -86,6 +87,28 @@ export async function buildApp(
   await app.register(rateLimit, {
     max: 100,
     timeWindow: "1 minute"
+  });
+
+  // MULTIPART UPLOAD
+  // Restrict uploads to one file and enforce the DUMP size ceiling.
+  const dumpMaximumBytes =
+    Math.floor(
+      Math.min(
+        25,
+        env.DUMP_MAX_SIZE_MB,
+        env.MAX_UPLOAD_SIZE_MB
+      ) * 1024 * 1024
+    );
+
+  await app.register(multipart, {
+    limits: {
+      fileSize: dumpMaximumBytes,
+      files: 1,
+      fields: 0,
+      parts: 1,
+      headerPairs: 100
+    },
+    throwFileSizeLimit: true
   });
 
   app.get("/health", async () => ({
