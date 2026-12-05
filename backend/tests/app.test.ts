@@ -129,4 +129,48 @@ describe("ZPDROID Backend", () => {
     expect(body.timestamp).toBeDefined();
     expect(Number.isNaN(Date.parse(body.timestamp))).toBe(false);
   });
+
+  describe("DUMP API route registration", () => {
+    it("should protect the DUMP reports list endpoint", async () => {
+      const response = await app.inject({
+        method: "GET",
+        url: "/api/v1/dump/reports"
+      });
+
+      expect(response.statusCode).toBe(401);
+    });
+
+    it("should protect the DUMP report detail endpoint", async () => {
+      const response = await app.inject({
+        method: "GET",
+        url: "/api/v1/dump/reports/00000000-0000-4000-8000-000000000001"
+      });
+
+      expect(response.statusCode).toBe(401);
+    });
+
+    it("should protect the DUMP device settings endpoint", async () => {
+      const response = await app.inject({
+        method: "GET",
+        url: "/api/v1/dump/devices/00000000-0000-4000-8000-000000000001/settings"
+      });
+
+      expect(response.statusCode).toBe(401);
+    });
+
+    it("should protect the DUMP settings update endpoint", async () => {
+      const response = await app.inject({
+        method: "PUT",
+        url: "/api/v1/dump/devices/00000000-0000-4000-8000-000000000001/settings",
+        payload: {
+          enabled: true,
+          autoUpload: false,
+          maxSizeMb: 25,
+          retentionDays: 30
+        }
+      });
+
+      expect(response.statusCode).toBe(401);
+    });
+  });
 });
