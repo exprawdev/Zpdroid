@@ -69,14 +69,29 @@ const environmentSchema = z.object({
     .max(3600000)
     .default(60000),
 
+  // GENERAL STORAGE
   STORAGE_DRIVER: z.enum(["local"]).default("local"),
   STORAGE_PATH: z.string().default("./storage"),
   MAX_UPLOAD_SIZE_MB: z.coerce.number().positive().default(25),
 
+  // HLS STREAMING
   HLS_ENABLED: booleanValue,
-  HLS_SEGMENT_DURATION_SECONDS: z.coerce.number().positive().default(4),
-  HLS_PLAYLIST_WINDOW: z.coerce.number().int().positive().default(6),
 
+  HLS_SEGMENT_DURATION_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(20)
+    .default(4),
+
+  HLS_PLAYLIST_WINDOW: z.coerce
+    .number()
+    .int()
+    .min(2)
+    .max(30)
+    .default(6),
+
+  // DUMP DIAGNOSTICS
   DUMP_ENABLED: booleanValue,
   DUMP_STORAGE_PATH: z.string().default("./storage/dumps"),
   DUMP_MAX_SIZE_MB: z.coerce.number().positive().default(25),
