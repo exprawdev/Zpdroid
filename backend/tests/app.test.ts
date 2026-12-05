@@ -172,5 +172,29 @@ describe("ZPDROID Backend", () => {
 
       expect(response.statusCode).toBe(401);
     });
+
+    it("should protect the global DUMP settings endpoint", async () => {
+      const response = await app.inject({
+        method: "GET",
+        url: "/api/v1/dump/settings"
+      });
+
+      expect(response.statusCode).toBe(401);
+    });
+
+    it("should protect the global DUMP settings update endpoint", async () => {
+      const response = await app.inject({
+        method: "PUT",
+        url: "/api/v1/dump/settings",
+        payload: {
+          enabled: true,
+          autoUpload: false,
+          maxSizeMb: 25,
+          retentionDays: 30
+        }
+      });
+
+      expect(response.statusCode).toBe(401);
+    });
   });
 });
