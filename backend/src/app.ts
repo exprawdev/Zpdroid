@@ -45,6 +45,10 @@ import {
   registerDumpRoutes
 } from "./modules/dump/dump_routes.js";
 
+import {
+  registerDumpGlobalSettingsRoutes
+} from "./modules/dump/dump_global_settings_routes.js";
+
 export interface AppOptions {
   logger?: FastifyServerOptions["logger"];
 }
@@ -189,6 +193,9 @@ export async function buildApp(
 
   // DUMP DIAGNOSTIC API
   await registerDumpRoutes(app);
+
+  // GLOBAL DUMP SETTINGS API
+  await registerDumpGlobalSettingsRoutes(app);
 
   app.setNotFoundHandler(async (_request, reply) => {
     return reply.code(404).send({
