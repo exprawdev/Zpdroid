@@ -24,6 +24,7 @@ import {
 
 import {
   storeDumpFile,
+  readDumpFile,
   deleteDumpFile
 } from "./dump_storage.js";
 
@@ -337,6 +338,39 @@ export async function registerDumpRoutes(
         );
       }
 
+      // READ-BACK INTEGRITY VERIFICATION
+      try {
+        const readback = await readDumpFile({
+          userId,
+          deviceId,
+          reportId
+        });
+
+        const integrityValid =
+          readback.fileSizeBytes === storedFile.fileSizeBytes &&
+          readback.fileHash === storedFile.fileHash &&
+          readback.content.equals(content);
+
+        if (!integrityValid) {
+          throw new Error(
+            "DUMP file integrity verification failed"
+          );
+        }
+      } catch {
+        await deleteDumpFile({
+          userId,
+          deviceId,
+          reportId
+        }).catch(() => false);
+
+        return reply.code(500).send(
+          errorResponse(
+            "DUMP_FILE_VERIFICATION_FAILED",
+            "Integritas file DUMP gagal diverifikasi"
+          )
+        );
+      }
+
       let report: DumpReportRow;
 
       try {
@@ -352,7 +386,8 @@ export async function registerDumpRoutes(
           fileHash: storedFile.fileHash,
           metadata: {
             source: "authenticated_upload",
-            hashAlgorithm: storedFile.hashAlgorithm
+            hashAlgorithm: storedFile.hashAlgorithm,
+            integrityVerified: true
           }
         });
       } catch {
@@ -378,22 +413,39 @@ export async function registerDumpRoutes(
         );
 
         if (!uploaded) {
-          throw new Error("DUMP report upload status update failed");
+          throw new Error(
+            "DUMP report upload status update failed"
+          );
         }
 
-        report = uploaded;
+        const verified = await updateDumpReportStatus(
+          userId,
+          report.id,
+          "verified",
+          {
+            verified: true
+          }
+        );
+
+        if (!verified) {
+          throw new Error(
+            "DUMP report verification status update failed"
+          );
+        }
+
+        report = verified;
       } catch {
         return reply.code(500).send(
           errorResponse(
             "DUMP_STATUS_UPDATE_FAILED",
-            "File tersimpan, tetapi status laporan belum berhasil diperbarui"
+            "File tersimpan dan diperiksa, tetapi status laporan belum berhasil diperbarui"
           )
         );
       }
 
       return reply.code(201).send({
         success: true,
-        message: "File DUMP berhasil diunggah",
+        message: "File DUMP berhasil diunggah dan diverifikasi",
         data: {
           report: serializeDumpReport(report),
           hash: {
