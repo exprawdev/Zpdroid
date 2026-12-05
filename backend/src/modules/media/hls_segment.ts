@@ -7,7 +7,7 @@ import { basename, resolve } from "node:path";
 import { database } from "../../config/database.js";
 import type { HlsMediaType } from "./hls_service.js";
 
-interface HlsSegmentInput {
+export interface HlsSegmentInput {
   streamId: string;
   segmentNumber: number;
   durationSeconds: number;
@@ -110,56 +110,32 @@ export async function registerHlsSegment(
   try {
     await client.query("BEGIN");
 
-    const streamResult = await client.query<HlsSegmentStream>(
+    const initialResult = await client.query<HlsSegmentStream>(
       `
         SELECT
-          hs.id,
-          hs.stream_status,
-          hs.stream_directory,
-          hs.stream_type
-        FROM hls_streams AS hs
-        INNER JOIN media_sessions AS ms
-          ON ms.id = hs.media_session_id
-        INNER JOIN ${
-          "camera_sessions"
-        } AS s
-          ON FALSE
-        WHERE hs.id = $1
-          AND hs.stream_status IN ('initializing', 'active')
-          AND hs.expires_at > NOW()
+          id,
+          stream_status,
+          stream_directory,
+          stream_type
+        FROM hls_streams
+        WHERE id = $1
+          AND stream_status IN ('initializing', 'active')
+          AND expires_at > NOW()
+        FOR UPDATE
       `,
       [input.streamId]
     );
 
-    let stream = streamResult.rows[0];
+    const initialStream = initialResult.rows[0];
 
-    if (!stream) {
-      const fallbackResult = await client.query<HlsSegmentStream>(
-        `
-          SELECT
-            hs.id,
-            hs.stream_status,
-            hs.stream_directory,
-            hs.stream_type
-          FROM hls_streams AS hs
-          WHERE hs.id = $1
-            AND hs.stream_status IN ('initializing', 'active')
-            AND hs.expires_at > NOW()
-        `,
-        [input.streamId]
-      );
-
-      stream = fallbackResult.rows[0];
-    }
-
-    if (!stream) {
+    if (!initialStream) {
       throw new HlsSegmentError(
         404,
         "Stream HLS tidak ditemukan atau sudah berakhir"
       );
     }
 
-    const sessionTable = SESSION_TABLES[stream.stream_type];
+    const sessionTable = SESSION_TABLES[initialStream.stream_type];
 
     if (!sessionTable) {
       throw new HlsSegmentError(
@@ -203,7 +179,7 @@ export async function registerHlsSegment(
       [input.streamId]
     );
 
-    stream = authorizedResult.rows[0];
+    const stream = authorizedResult.rows[0];
 
     if (!stream) {
       throw new HlsSegmentError(
@@ -250,6 +226,18 @@ export async function registerHlsSegment(
     }
 
     const fileHash = await calculateFileHash(storagePath);
+
+    const finalStats = await lstat(storagePath);
+
+    if (
+      !finalStats.isFile() ||
+      finalStats.size !== fileStats.size
+    ) {
+      throw new HlsSegmentError(
+        409,
+        "File segmen berubah saat sedang diproses"
+      );
+    }
 
     const segmentResult = await client.query<HlsSegmentRecord>(
       `
