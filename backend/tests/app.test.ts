@@ -65,6 +65,26 @@ describe("ZPDROID Backend", () => {
     app = await buildApp({
       logger: false
     });
+
+    // Test-only route to verify the real multipart plugin limits.
+    app.post(
+      "/__test/multipart-limit",
+      async (request, reply) => {
+        const file = await request.file();
+
+        if (!file) {
+          return reply.code(400).send({
+            success: false
+          });
+        }
+
+        await file.toBuffer();
+
+        return reply.code(200).send({
+          success: true
+        });
+      }
+    );
   });
 
   afterAll(async () => {
@@ -128,6 +148,42 @@ describe("ZPDROID Backend", () => {
 
     expect(body.timestamp).toBeDefined();
     expect(Number.isNaN(Date.parse(body.timestamp))).toBe(false);
+  });
+
+  describe("Multipart upload limits", () => {
+    it(
+      "should reject files larger than 25 MB with HTTP 413",
+      async () => {
+        const boundary = "----zpdroid-upload-limit-test";
+
+        const oversizedFile = Buffer.alloc(
+          25 * 1024 * 1024 + 1,
+          0x61
+        );
+
+        const payload = Buffer.concat([
+          Buffer.from(
+            `--${boundary}\r\n` +
+            'Content-Disposition: form-data; name="file"; filename="oversized.bin"\r\n' +
+            "Content-Type: application/octet-stream\r\n\r\n"
+          ),
+          oversizedFile,
+          Buffer.from(`\r\n--${boundary}--\r\n`)
+        ]);
+
+        const response = await app.inject({
+          method: "POST",
+          url: "/__test/multipart-limit",
+          headers: {
+            "content-type": `multipart/form-data; boundary=${boundary}`
+          },
+          payload
+        });
+
+        expect(response.statusCode).toBe(413);
+      },
+      15000
+    );
   });
 
   describe("DUMP API route registration", () => {
