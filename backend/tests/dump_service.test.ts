@@ -1,3 +1,4 @@
+
 import {
   beforeEach,
   describe,
@@ -103,7 +104,7 @@ describe("DUMP Service", () => {
       expect(queryMock).toHaveBeenCalledOnce();
     });
 
-    it("returns saved settings from the database", async () => {
+    it("returns saved settings within server-enforced limits", async () => {
       queryMock.mockResolvedValueOnce({
         rows: [
           {
@@ -123,8 +124,8 @@ describe("DUMP Service", () => {
 
       expect(settings).toEqual({
         enabled: false,
-        maxSizeMb: 100,
-        retentionDays: 60,
+        maxSizeMb: 25,
+        retentionDays: 30,
         autoUpload: true
       });
     });
@@ -218,7 +219,7 @@ describe("DUMP Service", () => {
       expect(queryMock).toHaveBeenCalledOnce();
     });
 
-    it("saves settings after confirming device ownership", async () => {
+    it("saves settings and returns server-enforced limits", async () => {
       queryMock
         .mockResolvedValueOnce({
           rows: [{ id: DEVICE_ID }],
@@ -242,7 +243,13 @@ describe("DUMP Service", () => {
         validSettings
       );
 
-      expect(settings).toEqual(validSettings);
+      expect(settings).toEqual({
+        enabled: true,
+        maxSizeMb: 25,
+        retentionDays: 30,
+        autoUpload: false
+      });
+
       expect(queryMock).toHaveBeenCalledTimes(2);
 
       expect(queryMock.mock.calls[0][1]).toEqual([
