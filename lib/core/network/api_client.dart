@@ -1,17 +1,16 @@
 
 import 'package:dio/dio.dart';
 
+import 'api_config.dart';
+
 class ApiClient {
-  ApiClient({
-    required String baseUrl,
-    String? accessToken,
-  }) {
+  ApiClient({String? baseUrl, String? accessToken}) {
     _dio = Dio(
       BaseOptions(
-        baseUrl: baseUrl,
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 20),
-        sendTimeout: const Duration(seconds: 15),
+        baseUrl: baseUrl ?? ApiConfig.baseUrl,
+        connectTimeout: ApiConfig.connectTimeout,
+        receiveTimeout: ApiConfig.receiveTimeout,
+        sendTimeout: ApiConfig.sendTimeout,
         headers: {
           'Accept': 'application/json',
           'Content-Type': 'application/json',
@@ -46,24 +45,12 @@ class ApiClient {
     );
   }
 
-  Future<Response<T>> post<T>(
-    String path, {
-    dynamic data,
-  }) {
-    return _dio.post<T>(
-      path,
-      data: data,
-    );
+  Future<Response<T>> post<T>(String path, {dynamic data}) {
+    return _dio.post<T>(path, data: data);
   }
 
-  Future<Response<T>> put<T>(
-    String path, {
-    dynamic data,
-  }) {
-    return _dio.put<T>(
-      path,
-      data: data,
-    );
+  Future<Response<T>> put<T>(String path, {dynamic data}) {
+    return _dio.put<T>(path, data: data);
   }
 
   Future<Response<T>> delete<T>(String path) {
