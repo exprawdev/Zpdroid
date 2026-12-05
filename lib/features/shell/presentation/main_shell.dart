@@ -1,9 +1,11 @@
 
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../dashboard/presentation/dashboard_page.dart';
 import '../../devices/presentation/devices_page.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../activity/presentation/activity_page.dart';
+import '../../settings/presentation/settings_page.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -18,14 +20,8 @@ class _MainShellState extends State<MainShell> {
   static const List<Widget> pages = [
     DashboardPage(),
     DevicesPage(),
-    _PlaceholderPage(
-      title: 'Activity',
-      icon: Icons.history_rounded,
-    ),
-    _PlaceholderPage(
-      title: 'Settings',
-      icon: Icons.settings_rounded,
-    ),
+    ActivityPage(),
+    SettingsPage(),
   ];
 
   @override
@@ -62,39 +58,6 @@ class _MainShellState extends State<MainShell> {
             label: 'Settings',
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _PlaceholderPage extends StatelessWidget {
-  const _PlaceholderPage({
-    required this.title,
-    required this.icon,
-  });
-
-  final String title;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 52, color: AppTheme.secondary),
-            const SizedBox(height: 12),
-            Text(
-              '$title — Coming Soon',
-              style: const TextStyle(
-                color: AppTheme.textSecondary,
-                fontSize: 15,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
