@@ -2,6 +2,7 @@
 import type { PoolClient } from "pg";
 
 import { database } from "../../config/database.js";
+import { env } from "../../config/env.js";
 
 export type DumpReportType =
   | "diagnostic"
@@ -185,17 +186,23 @@ export async function getDumpSettings(
 
   if (!settings) {
     return {
-      enabled: true,
-      maxSizeMb: 25,
-      retentionDays: 30,
+      enabled: env.DUMP_ENABLED,
+      maxSizeMb: Math.min(25, env.DUMP_MAX_SIZE_MB),
+      retentionDays: env.DUMP_RETENTION_DAYS,
       autoUpload: false
     };
   }
 
   return {
-    enabled: settings.enabled,
-    maxSizeMb: settings.max_size_mb,
-    retentionDays: settings.retention_days,
+    enabled: env.DUMP_ENABLED && settings.enabled,
+    maxSizeMb: Math.min(
+      settings.max_size_mb,
+      env.DUMP_MAX_SIZE_MB
+    ),
+    retentionDays: Math.min(
+      settings.retention_days,
+      env.DUMP_RETENTION_DAYS
+    ),
     autoUpload: settings.auto_upload
   };
 }
@@ -286,9 +293,15 @@ export async function updateDumpSettings(
   }
 
   return {
-    enabled: saved.enabled,
-    maxSizeMb: saved.max_size_mb,
-    retentionDays: saved.retention_days,
+    enabled: env.DUMP_ENABLED && saved.enabled,
+    maxSizeMb: Math.min(
+      saved.max_size_mb,
+      env.DUMP_MAX_SIZE_MB
+    ),
+    retentionDays: Math.min(
+      saved.retention_days,
+      env.DUMP_RETENTION_DAYS
+    ),
     autoUpload: saved.auto_upload
   };
 }
@@ -400,7 +413,7 @@ export async function createDumpReport(
         )
         VALUES (
           $1, $2, $3, $4, $5, $6, $7,
-          $8, 'sha256', $9, 'uploaded',
+          $8, 'sha256', $9, 'pending',
           $10::jsonb,
           COALESCE($11, NOW() + ($12 * INTERVAL '1 day'))
         )
@@ -433,15 +446,7 @@ export async function createDumpReport(
       userId: input.userId,
       deviceId: input.deviceId,
       eventType: "created",
-      description: "DUMP report record created"
-    });
-
-    await insertDumpEvent(client, {
-      dumpId: report.id,
-      userId: input.userId,
-      deviceId: input.deviceId,
-      eventType: "uploaded",
-      description: "DUMP report uploaded"
+      description: "DUMP report record created and awaiting upload verification"
     });
 
     await client.query("COMMIT");
@@ -589,16 +594,26 @@ export async function updateDumpReportStatus(
 
     const report = current.rows[0];
 
-    if (!report) {
+    if (!report || report.status === "deleted") {
       await client.query("ROLLBACK");
       return null;
     }
 
-    // "expired" bukan status dump_reports.
-    // Masa berlaku diperiksa saat proses download.
-    if (report.status === "deleted") {
-      await client.query("ROLLBACK");
-      return null;
+    const allowedTransitions: Record<
+      DumpReportStatus,
+      DumpReportStatus[]
+    > = {
+      pending: ["uploaded", "failed", "deleted"],
+      uploaded: ["verified", "failed", "deleted"],
+      verified: ["deleted"],
+      failed: ["deleted"],
+      deleted: []
+    };
+
+    if (!allowedTransitions[report.status].includes(status)) {
+      throw new Error(
+        `Invalid DUMP status transition: ${report.status} -> ${status}`
+      );
     }
 
     if (
@@ -606,6 +621,13 @@ export async function updateDumpReportStatus(
       options.verified !== true
     ) {
       throw new Error("Verification must be explicitly confirmed");
+    }
+
+    if (
+      status === "failed" &&
+      !options.errorMessage?.trim()
+    ) {
+      throw new Error("An error message is required for failed DUMP reports");
     }
 
     const result = await client.query<DumpReportRow>(
@@ -625,7 +647,9 @@ export async function updateDumpReportStatus(
       `,
       [
         status,
-        options.errorMessage ?? null,
+        status === "failed"
+          ? options.errorMessage!.trim()
+          : null,
         reportId,
         userId
       ]
@@ -651,7 +675,8 @@ export async function updateDumpReportStatus(
       userId,
       deviceId: report.device_id,
       eventType,
-      description: options.errorMessage ?? `DUMP status changed to ${status}`
+      description: options.errorMessage ??
+        `DUMP status changed to ${status}`
     });
 
     await client.query("COMMIT");
