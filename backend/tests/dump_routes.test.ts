@@ -11,14 +11,24 @@ import {
   vi
 } from "vitest";
 
-const { queryMock } = vi.hoisted(() => ({
-  queryMock: vi.fn()
+const { queryMock, envMock } = vi.hoisted(() => ({
+  queryMock: vi.fn(),
+  envMock: {
+    API_PREFIX: "/api/v1",
+    DUMP_ENABLED: false,
+    DUMP_MAX_SIZE_MB: 25,
+    DUMP_RETENTION_DAYS: 30
+  }
 }));
 
 vi.mock("../src/config/database.js", () => ({
   database: {
     query: queryMock
   }
+}));
+
+vi.mock("../src/config/env.js", () => ({
+  env: envMock
 }));
 
 vi.mock("../src/modules/authentication/authentication.js", () => ({
@@ -36,13 +46,6 @@ vi.mock("../src/modules/authentication/authentication.js", () => ({
     };
   }
 }));
-
-process.env.NODE_ENV = "test";
-process.env.DATABASE_PASSWORD = "test_database_password";
-process.env.JWT_SECRET =
-  "test_only_secret_key_for_zpdroid_backend_123456789";
-process.env.API_PREFIX = "/api/v1";
-process.env.DUMP_ENABLED = "false";
 
 import {
   registerDumpRoutes
@@ -73,6 +76,7 @@ describe("DUMP API Routes", () => {
 
   beforeEach(() => {
     queryMock.mockReset();
+    envMock.DUMP_ENABLED = false;
   });
 
   it("rejects an invalid device ID in the reports query", async () => {
@@ -154,6 +158,8 @@ describe("DUMP API Routes", () => {
   });
 
   it("rejects uploads when DUMP is globally disabled", async () => {
+    envMock.DUMP_ENABLED = false;
+
     const response = await app.inject({
       method: "POST",
       url: `/api/v1/dump/devices/${DEVICE_ID}/reports`
