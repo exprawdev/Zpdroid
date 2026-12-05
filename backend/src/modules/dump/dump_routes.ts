@@ -437,10 +437,28 @@ export async function registerDumpRoutes(
 
         report = verified;
       } catch {
+        // Mark the report as failed before removing its file.
+        await updateDumpReportStatus(
+          userId,
+          report.id,
+          "failed",
+          {
+            errorMessage:
+              "DUMP upload status or verification update failed"
+          }
+        ).catch(() => null);
+
+        // Best-effort cleanup prevents an orphaned stored file.
+        await deleteDumpFile({
+          userId,
+          deviceId,
+          reportId
+        }).catch(() => false);
+
         return reply.code(500).send(
           errorResponse(
             "DUMP_STATUS_UPDATE_FAILED",
-            "File tersimpan dan diperiksa, tetapi status laporan belum berhasil diperbarui"
+            "Status laporan gagal diperbarui. Sistem telah mencoba menandai laporan gagal dan membersihkan file."
           )
         );
       }
