@@ -89,8 +89,8 @@ export async function buildApp(
   });
 
   await app.register(rateLimit, {
-    max: 100,
-    timeWindow: "1 minute"
+    max: env.RATE_LIMIT_MAX,
+    timeWindow: env.RATE_LIMIT_TIME_WINDOW_MS
   });
 
   // MULTIPART UPLOAD
