@@ -49,6 +49,10 @@ import {
   registerDumpGlobalSettingsRoutes
 } from "./modules/dump/dump_global_settings_routes.js";
 
+import {
+  registerHlsRoutes
+} from "./modules/media/hls_routes.js";
+
 export interface AppOptions {
   logger?: FastifyServerOptions["logger"];
 }
@@ -94,7 +98,6 @@ export async function buildApp(
   });
 
   // MULTIPART UPLOAD
-  // Restrict uploads to one file and enforce the DUMP size ceiling.
   const dumpMaximumBytes =
     Math.floor(
       Math.min(
@@ -196,6 +199,9 @@ export async function buildApp(
 
   // GLOBAL DUMP SETTINGS API
   await registerDumpGlobalSettingsRoutes(app);
+
+  // HLS MEDIA STREAMING
+  await registerHlsRoutes(app);
 
   app.setNotFoundHandler(async (_request, reply) => {
     return reply.code(404).send({
