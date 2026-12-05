@@ -1,4 +1,7 @@
 
+import { randomUUID } from "node:crypto";
+import { basename } from "node:path";
+
 import type { FastifyInstance } from "fastify";
 
 import { env } from "../../config/env.js";
@@ -8,14 +11,21 @@ import {
 } from "../authentication/authentication.js";
 
 import {
+  createDumpReport,
   getDumpReport,
   getDumpSettings,
   listDumpReports,
   ownsDumpDevice,
+  updateDumpReportStatus,
   updateDumpSettings,
   type DumpReportRow,
   type DumpSettings
 } from "./dump_service.js";
+
+import {
+  storeDumpFile,
+  deleteDumpFile
+} from "./dump_storage.js";
 
 interface DumpParams {
   reportId: string;
@@ -41,6 +51,12 @@ const UUID_PATTERN =
 const DEFAULT_PAGE_SIZE = 50;
 const MAX_PAGE_SIZE = 100;
 const MAX_OFFSET = 100000;
+
+const ALLOWED_MIME_TYPES = new Set([
+  "application/json",
+  "text/plain",
+  "application/octet-stream"
+]);
 
 function errorResponse(
   code: string,
@@ -74,6 +90,25 @@ function serializeDumpReport(report: DumpReportRow) {
     createdAt: report.created_at,
     updatedAt: report.updated_at
   };
+}
+
+function sanitizeFileName(
+  value: string
+): string | null {
+  const name = basename(value)
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .trim();
+
+  if (
+    !name ||
+    name.length > 255 ||
+    name === "." ||
+    name === ".."
+  ) {
+    return null;
+  }
+
+  return name;
 }
 
 function validateSettingsBody(
@@ -122,6 +157,253 @@ export async function registerDumpRoutes(
   app: FastifyInstance
 ): Promise<void> {
   const prefix = `${env.API_PREFIX}/dump`;
+
+  // UPLOAD DUMP REPORT
+  app.post<{
+    Params: DumpParams;
+  }>(
+    `${prefix}/devices/:deviceId/reports`,
+    {
+      preHandler: authenticate
+    },
+    async (request, reply) => {
+      const userId = request.authUser?.id;
+      const { deviceId } = request.params;
+
+      if (!userId) {
+        return reply.code(401).send(
+          errorResponse(
+            "AUTHENTICATION_REQUIRED",
+            "Autentikasi diperlukan"
+          )
+        );
+      }
+
+      if (!UUID_PATTERN.test(deviceId)) {
+        return reply.code(400).send(
+          errorResponse(
+            "INVALID_DEVICE_ID",
+            "ID perangkat tidak valid"
+          )
+        );
+      }
+
+      if (!env.DUMP_ENABLED) {
+        return reply.code(503).send(
+          errorResponse(
+            "DUMP_DISABLED",
+            "Fitur DUMP sedang dinonaktifkan oleh server"
+          )
+        );
+      }
+
+      const owned = await ownsDumpDevice(
+        userId,
+        deviceId
+      );
+
+      if (!owned) {
+        return reply.code(404).send(
+          errorResponse(
+            "DEVICE_NOT_FOUND",
+            "Perangkat tidak ditemukan"
+          )
+        );
+      }
+
+      const settings = await getDumpSettings(
+        userId,
+        deviceId
+      );
+
+      if (!settings.enabled) {
+        return reply.code(403).send(
+          errorResponse(
+            "DUMP_DISABLED_FOR_DEVICE",
+            "DUMP tidak diaktifkan untuk perangkat ini"
+          )
+        );
+      }
+
+      let file;
+
+      try {
+        file = await request.file();
+      } catch {
+        return reply.code(400).send(
+          errorResponse(
+            "INVALID_MULTIPART_UPLOAD",
+            "Permintaan unggahan tidak valid atau melewati batas ukuran"
+          )
+        );
+      }
+
+      if (!file) {
+        return reply.code(400).send(
+          errorResponse(
+            "DUMP_FILE_REQUIRED",
+            "File DUMP wajib disertakan"
+          )
+        );
+      }
+
+      const fileName = sanitizeFileName(
+        file.filename
+      );
+
+      if (!fileName) {
+        file.file.resume();
+
+        return reply.code(400).send(
+          errorResponse(
+            "INVALID_FILE_NAME",
+            "Nama file tidak valid"
+          )
+        );
+      }
+
+      if (!ALLOWED_MIME_TYPES.has(file.mimetype)) {
+        file.file.resume();
+
+        return reply.code(415).send(
+          errorResponse(
+            "UNSUPPORTED_DUMP_MIME_TYPE",
+            "Tipe file yang diizinkan: JSON, text/plain, atau octet-stream"
+          )
+        );
+      }
+
+      let content: Buffer;
+
+      try {
+        content = await file.toBuffer();
+      } catch {
+        return reply.code(413).send(
+          errorResponse(
+            "DUMP_FILE_TOO_LARGE",
+            "Ukuran file DUMP melebihi batas yang diizinkan"
+          )
+        );
+      }
+
+      if (file.file.truncated) {
+        return reply.code(413).send(
+          errorResponse(
+            "DUMP_FILE_TOO_LARGE",
+            "File DUMP terpotong karena melewati batas ukuran"
+          )
+        );
+      }
+
+      if (content.length === 0) {
+        return reply.code(400).send(
+          errorResponse(
+            "EMPTY_DUMP_FILE",
+            "File DUMP tidak boleh kosong"
+          )
+        );
+      }
+
+      const maximumBytes =
+        settings.maxSizeMb * 1024 * 1024;
+
+      if (content.length > maximumBytes) {
+        return reply.code(413).send(
+          errorResponse(
+            "DUMP_FILE_TOO_LARGE",
+            "Ukuran file melebihi pengaturan perangkat"
+          )
+        );
+      }
+
+      const reportId = randomUUID();
+
+      let storedFile;
+
+      try {
+        storedFile = await storeDumpFile({
+          userId,
+          deviceId,
+          reportId,
+          content,
+          maxSizeMb: settings.maxSizeMb
+        });
+      } catch {
+        return reply.code(500).send(
+          errorResponse(
+            "DUMP_STORAGE_FAILED",
+            "Server gagal menyimpan file DUMP"
+          )
+        );
+      }
+
+      let report: DumpReportRow;
+
+      try {
+        report = await createDumpReport({
+          userId,
+          deviceId,
+          reportName: fileName.replace(/\.[^.]+$/, "").slice(0, 180) || "DUMP Report",
+          reportType: "diagnostic",
+          fileName,
+          storagePath: storedFile.storagePath,
+          mimeType: file.mimetype,
+          fileSizeBytes: storedFile.fileSizeBytes,
+          fileHash: storedFile.fileHash,
+          metadata: {
+            source: "authenticated_upload",
+            hashAlgorithm: storedFile.hashAlgorithm
+          }
+        });
+      } catch {
+        await deleteDumpFile({
+          userId,
+          deviceId,
+          reportId
+        }).catch(() => false);
+
+        return reply.code(500).send(
+          errorResponse(
+            "DUMP_REPORT_CREATION_FAILED",
+            "File tersimpan tidak dapat didaftarkan sebagai laporan"
+          )
+        );
+      }
+
+      try {
+        const uploaded = await updateDumpReportStatus(
+          userId,
+          report.id,
+          "uploaded"
+        );
+
+        if (!uploaded) {
+          throw new Error("DUMP report upload status update failed");
+        }
+
+        report = uploaded;
+      } catch {
+        return reply.code(500).send(
+          errorResponse(
+            "DUMP_STATUS_UPDATE_FAILED",
+            "File tersimpan, tetapi status laporan belum berhasil diperbarui"
+          )
+        );
+      }
+
+      return reply.code(201).send({
+        success: true,
+        message: "File DUMP berhasil diunggah",
+        data: {
+          report: serializeDumpReport(report),
+          hash: {
+            algorithm: storedFile.hashAlgorithm,
+            value: storedFile.fileHash
+          }
+        }
+      });
+    }
+  );
 
   // LIST DUMP REPORTS
   app.get<{
