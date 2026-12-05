@@ -50,6 +50,31 @@ class AuthRepository {
     _apiClient.setAccessToken(accessToken);
   }
 
+  Future<Map<String, dynamic>> getCurrentUser() async {
+    final accessToken = await _storage.getAccessToken();
+
+    if (accessToken == null || accessToken.isEmpty) {
+      throw Exception('Access token tidak tersedia.');
+    }
+
+    _apiClient.setAccessToken(accessToken);
+
+    final response = await _apiClient.get<Map<String, dynamic>>(
+      '$_authPrefix/me',
+    );
+
+    final body = response.data;
+    final data = body?['data'];
+
+    if (body?['success'] != true ||
+        data is! Map<String, dynamic> ||
+        data['user'] is! Map<String, dynamic>) {
+      throw Exception('Validasi sesi tidak berhasil.');
+    }
+
+    return data['user'] as Map<String, dynamic>;
+  }
+
   Future<void> logout() async {
     try {
       await _apiClient.post<Map<String, dynamic>>(
