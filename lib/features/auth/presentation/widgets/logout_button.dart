@@ -1,49 +1,61 @@
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../auth/presentation/widgets/logout_button.dart';
+import '../providers/auth_provider.dart';
 
-class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key});
+class LogoutButton extends ConsumerWidget {
+  const LogoutButton({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Pengaturan'),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final authState = ref.watch(authProvider);
+
+    return ListTile(
+      leading: const Icon(
+        Icons.logout_rounded,
+        color: Colors.redAccent,
       ),
-      body: ListView(
-        children: [
-          const ListTile(
-            leading: Icon(Icons.person_outline),
-            title: Text('Akun'),
-            subtitle: Text('Pengaturan profil akun'),
-          ),
-          const Divider(),
-          const ListTile(
-            leading: Icon(Icons.security_outlined),
-            title: Text('Keamanan'),
-            subtitle: Text('Pengaturan keamanan aplikasi'),
-          ),
-          const ListTile(
-            leading: Icon(Icons.notifications_outlined),
-            title: Text('Notifikasi'),
-            subtitle: Text('Pengaturan pemberitahuan'),
-          ),
-          const ListTile(
-            leading: Icon(Icons.dns_outlined),
-            title: Text('Server'),
-            subtitle: Text('Konfigurasi koneksi server'),
-          ),
-          const ListTile(
-            leading: Icon(Icons.info_outline),
-            title: Text('Tentang ZPDROID'),
-            subtitle: Text('Informasi aplikasi'),
-          ),
-          const Divider(),
-          const LogoutButton(),
-        ],
+      title: const Text(
+        'Keluar',
+        style: TextStyle(
+          color: Colors.redAccent,
+          fontWeight: FontWeight.w600,
+        ),
       ),
+      subtitle: const Text('Keluar dari akun ZPDROID'),
+      enabled: !authState.isLoading,
+      onTap: authState.isLoading
+          ? null
+          : () async {
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: const Text('Konfirmasi keluar'),
+                  content: const Text(
+                    'Apakah Anda yakin ingin keluar dari akun?',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () =>
+                          Navigator.pop(dialogContext, false),
+                      child: const Text('BATAL'),
+                    ),
+                    FilledButton(
+                      onPressed: () =>
+                          Navigator.pop(dialogContext, true),
+                      child: const Text('KELUAR'),
+                    ),
+                  ],
+                ),
+              );
+
+              if (confirmed != true || !context.mounted) {
+                return;
+              }
+
+              await ref.read(authProvider.notifier).logout();
+            },
     );
   }
 }
