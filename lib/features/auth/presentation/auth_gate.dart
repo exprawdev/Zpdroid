@@ -2,7 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../shell/presentation/main_shell.dart';
+import '../../shell/presentation/main_shell.dart';
 import 'login_page.dart';
 import 'providers/auth_provider.dart';
 
