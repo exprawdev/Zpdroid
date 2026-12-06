@@ -53,7 +53,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.4"
+          gradle-version: "8.7"
 
       - name: Show tool versions
         run: |
@@ -88,7 +88,7 @@ jobs:
           FLUTTER_BIN="$(readlink -f "$(command -v flutter)")"
           FLUTTER_SDK="$(dirname "$(dirname "$FLUTTER_BIN")")"
           echo "flutter.sdk=$FLUTTER_SDK" > local.properties
-          gradle wrapper --gradle-version 8.4
+          gradle wrapper --gradle-version 8.7
 
       - name: Build debug APK
         run: |
