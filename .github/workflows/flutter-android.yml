@@ -86,15 +86,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           WRAPPER_DIR="$(mktemp -d)"
           cd "$WRAPPER_DIR"
+
+          printf "rootProject.name = 'zpdroid-wrapper-generator'\n" > settings.gradle
+          printf "plugins {\n    id 'base'\n}\n" > build.gradle
+
           gradle wrapper --gradle-version 9.5.0
+
           mkdir -p "$GITHUB_WORKSPACE/android/gradle/wrapper"
+
           cp gradlew "$GITHUB_WORKSPACE/android/gradlew"
           cp gradlew.bat "$GITHUB_WORKSPACE/android/gradlew.bat"
           cp gradle/wrapper/gradle-wrapper.jar "$GITHUB_WORKSPACE/android/gradle/wrapper/gradle-wrapper.jar"
           cp gradle/wrapper/gradle-wrapper.properties "$GITHUB_WORKSPACE/android/gradle/wrapper/gradle-wrapper.properties"
+
           chmod +x "$GITHUB_WORKSPACE/android/gradlew"
+
+          test -s "$GITHUB_WORKSPACE/android/gradlew"
+          test -s "$GITHUB_WORKSPACE/android/gradlew.bat"
+          test -s "$GITHUB_WORKSPACE/android/gradle/wrapper/gradle-wrapper.jar"
+          test -s "$GITHUB_WORKSPACE/android/gradle/wrapper/gradle-wrapper.properties"
 
       - name: Upload official Gradle Wrapper files
         uses: actions/upload-artifact@v4
