@@ -29,12 +29,18 @@ permissions:
 
 jobs:
   flutter-check:
-    name: Flutter Analyze and Test
+    name: Flutter Analyze, Test, and Android Build
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -42,10 +48,18 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Show Flutter version
-        run: flutter --version
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.4"
 
-      - name: Install dependencies
+      - name: Show tool versions
+        run: |
+          flutter --version
+          java -version
+          gradle --version
+
+      - name: Install Flutter dependencies
         run: flutter pub get
 
       - name: Check formatting
@@ -65,3 +79,21 @@ jobs:
           else
             echo "No test directory yet; Flutter tests skipped."
           fi
+
+      - name: Generate Android Gradle Wrapper
+        working-directory: android
+        run: |
+          FLUTTER_BIN="$(readlink -f "$(command -v flutter)")"
+          FLUTTER_SDK="$(dirname "$(dirname "$FLUTTER_BIN")")"
+          echo "flutter.sdk=$FLUTTER_SDK" > local.properties
+          gradle wrapper --gradle-version 8.4
+
+      - name: Build debug APK
+        run: flutter build apk --debug --dart-define=API_BASE_URL=https://api.example.com
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: zpdroid-parent-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
