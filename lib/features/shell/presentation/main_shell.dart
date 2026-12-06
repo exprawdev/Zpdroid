@@ -1,7 +1,6 @@
 
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/app_theme.dart';
 import '../../dashboard/presentation/dashboard_page.dart';
 import '../../devices/presentation/devices_page.dart';
 import '../../activity/presentation/activity_page.dart';
@@ -34,7 +33,9 @@ class _MainShellState extends State<MainShell> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: selectedIndex,
         onDestinationSelected: (index) {
-          setState(() => selectedIndex = index);
+          setState(() {
+            selectedIndex = index;
+          });
         },
         destinations: const [
           NavigationDestination(
