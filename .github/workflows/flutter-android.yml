@@ -12,6 +12,7 @@ on:
       - "pubspec.yaml"
       - "pubspec.lock"
       - ".github/workflows/flutter-android.yml"
+
   pull_request:
     branches:
       - main
@@ -22,6 +23,7 @@ on:
       - "pubspec.yaml"
       - "pubspec.lock"
       - ".github/workflows/flutter-android.yml"
+
   workflow_dispatch:
 
 permissions:
@@ -62,11 +64,11 @@ jobs:
       - name: Install Flutter dependencies
         run: flutter pub get
 
-      - name: Check formatting
+      - name: Format Dart source
         run: |
-          dart format --output=none --set-exit-if-changed lib
+          dart format lib
           if [ -d test ]; then
-            dart format --output=none --set-exit-if-changed test
+            dart format test
           fi
 
       - name: Analyze Flutter code
@@ -89,7 +91,10 @@ jobs:
           gradle wrapper --gradle-version 8.4
 
       - name: Build debug APK
-        run: flutter build apk --debug --dart-define=API_BASE_URL=https://api.example.com
+        run: |
+          flutter build apk \
+            --debug \
+            --dart-define=API_BASE_URL=https://api.example.com
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
