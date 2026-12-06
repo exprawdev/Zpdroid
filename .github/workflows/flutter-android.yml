@@ -53,7 +53,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "9.3.1"
+          gradle-version: "9.5.0"
 
       - name: Show tool versions
         run: |
@@ -82,13 +82,30 @@ jobs:
             echo "No test directory yet; Flutter tests skipped."
           fi
 
-      - name: Generate Android Gradle Wrapper
-        working-directory: android
+      - name: Generate official Android Gradle Wrapper
+        shell: bash
         run: |
-          FLUTTER_BIN="$(readlink -f "$(command -v flutter)")"
-          FLUTTER_SDK="$(dirname "$(dirname "$FLUTTER_BIN")")"
-          echo "flutter.sdk=$FLUTTER_SDK" > local.properties
-          gradle wrapper --gradle-version 9.3.1
+          set -euo pipefail
+          WRAPPER_DIR="$(mktemp -d)"
+          cd "$WRAPPER_DIR"
+          gradle wrapper --gradle-version 9.5.0
+          mkdir -p "$GITHUB_WORKSPACE/android/gradle/wrapper"
+          cp gradlew "$GITHUB_WORKSPACE/android/gradlew"
+          cp gradlew.bat "$GITHUB_WORKSPACE/android/gradlew.bat"
+          cp gradle/wrapper/gradle-wrapper.jar "$GITHUB_WORKSPACE/android/gradle/wrapper/gradle-wrapper.jar"
+          cp gradle/wrapper/gradle-wrapper.properties "$GITHUB_WORKSPACE/android/gradle/wrapper/gradle-wrapper.properties"
+          chmod +x "$GITHUB_WORKSPACE/android/gradlew"
+
+      - name: Upload official Gradle Wrapper files
+        uses: actions/upload-artifact@v4
+        with:
+          name: zpdroid-gradle-wrapper-9.5.0
+          path: |
+            android/gradlew
+            android/gradlew.bat
+            android/gradle/wrapper/gradle-wrapper.jar
+            android/gradle/wrapper/gradle-wrapper.properties
+          if-no-files-found: error
 
       - name: Build debug APK
         run: |
