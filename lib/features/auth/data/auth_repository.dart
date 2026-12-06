@@ -80,6 +80,8 @@ class AuthRepository {
       await _apiClient.post<Map<String, dynamic>>(
         '$_authPrefix/logout',
       );
+    } catch (_) {
+      // Logout lokal tetap dilakukan jika server tidak tersedia.
     } finally {
       _apiClient.clearAccessToken();
       await _storage.clearTokens();
