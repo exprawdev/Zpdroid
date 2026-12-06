@@ -58,10 +58,24 @@ class AuthNotifier extends AsyncNotifier<bool> {
     state = const AsyncLoading();
 
     state = await AsyncValue.guard(() async {
-      await ref.read(authRepositoryProvider).login(
-            email: email,
-            password: password,
-          );
+      final repository = ref.read(authRepositoryProvider);
+
+      await repository.login(
+        email: email,
+        password: password,
+      );
+
+      try {
+        await repository.getCurrentUser();
+      } catch (_) {
+        try {
+          await repository.logout();
+        } catch (_) {
+          // Token lokal tetap dibersihkan oleh repository.logout().
+        }
+        rethrow;
+      }
+
       return true;
     });
   }
