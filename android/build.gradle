@@ -1,21 +1,52 @@
 
-allprojects {
-    repositories {
-        google()
-        mavenCentral()
+plugins {
+    id "com.android.application"
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+def versionProperties = new Properties()
+def versionFile = rootProject.file("version.properties")
+
+if (versionFile.exists()) {
+    versionFile.withInputStream {
+        versionProperties.load(it)
     }
 }
 
-rootProject.buildDir = "../build"
+android {
+    namespace versionProperties.getProperty(
+        "NAMESPACE",
+        "com.zpdroid.parent"
+    )
 
-subprojects {
-    project.buildDir = "${rootProject.buildDir}/${project.name}"
+    compileSdk flutter.compileSdkVersion
+
+    defaultConfig {
+        applicationId versionProperties.getProperty(
+            "APPLICATION_ID",
+            "com.zpdroid.parent"
+        )
+
+        minSdk flutter.minSdkVersion
+        targetSdk flutter.targetSdkVersion
+
+        versionCode versionProperties.getProperty(
+            "VERSION_CODE",
+            "1"
+        ).toInteger()
+
+        versionName versionProperties.getProperty(
+            "VERSION_NAME",
+            "1.0.0"
+        )
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
 }
 
-subprojects {
-    project.evaluationDependsOn(":app")
-}
-
-tasks.register("clean", Delete) {
-    delete rootProject.buildDir
+flutter {
+    source "../.."
 }
