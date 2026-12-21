@@ -1,3 +1,4 @@
+
 package com.exprawdev.zpdroid.ui
 
 import android.content.Context
@@ -5,6 +6,7 @@ import android.graphics.Color
 import android.view.MotionEvent
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.FrameLayout
 
 class MapPreviewView(context: Context) : FrameLayout(context) {
@@ -16,12 +18,32 @@ class MapPreviewView(context: Context) : FrameLayout(context) {
         clipToOutline = true
 
         map.apply {
-            setBackgroundColor(Color.TRANSPARENT)
+            setBackgroundColor(Color.rgb(5, 17, 38))
+
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.loadsImagesAutomatically = true
+            settings.userAgentString =
+                "${settings.userAgentString} Zpdroid/0.1.0"
+
             webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(
+                    view: WebView?,
+                    url: String?
+                ) {
+                    super.onPageFinished(view, url)
+
+                    view?.evaluateJavascript(
+                        "setTimeout(function(){ map.invalidateSize(true); }, 250);",
+                        null
+                    )
+                }
+            }
+
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
+            overScrollMode = OVER_SCROLL_NEVER
 
             setOnTouchListener { view, event ->
                 if (
@@ -65,6 +87,16 @@ class MapPreviewView(context: Context) : FrameLayout(context) {
                         margin: 0;
                         padding: 0;
                         overflow: hidden;
+                        background: #051126;
+                    }
+
+                    .leaflet-container {
+                        background: #051126;
+                        font-family: sans-serif;
+                    }
+
+                    .leaflet-control-attribution {
+                        font-size: 9px;
                     }
                 </style>
             </head>
@@ -74,14 +106,17 @@ class MapPreviewView(context: Context) : FrameLayout(context) {
 
                 <script>
                     var map = L.map('map', {
-                        zoomControl: false
+                        zoomControl: false,
+                        attributionControl: true
                     }).setView([-2.5, 118.0], 4);
 
                     L.tileLayer(
-                        'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
                         {
+                            subdomains: 'abcd',
                             maxZoom: 19,
-                            attribution: '&copy; OpenStreetMap contributors'
+                            attribution:
+                                '&copy; OpenStreetMap contributors &copy; CARTO'
                         }
                     ).addTo(map);
 
@@ -92,6 +127,10 @@ class MapPreviewView(context: Context) : FrameLayout(context) {
                     window.zoomOut = function() {
                         map.zoomOut();
                     };
+
+                    window.addEventListener('resize', function() {
+                        map.invalidateSize(true);
+                    });
                 </script>
             </body>
             </html>
