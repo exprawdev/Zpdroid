@@ -56,19 +56,6 @@ class DashboardScreen(
         }
     }
 
-    private fun icon(
-        type: String,
-        color: Int = white,
-        size: Int = 28
-    ): ModernIconView {
-        return ModernIconView(context, type, color).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                dp(size),
-                dp(size)
-            )
-        }
-    }
-
     private fun toast(message: String) {
         Toast.makeText(
             context,
@@ -109,15 +96,16 @@ class DashboardScreen(
             }
         )
 
-        // Full-width map without outer margins.
+        // Full-width map.
         content.addView(
             mapCard(),
-            marginParams(300, 12, 0)
+            marginParams(300, 10, 0)
         )
 
+        // Device status and battery only.
         content.addView(
             deviceCard(),
-            marginParams(84, 12)
+            marginParams(84, 10)
         )
 
         val firstRow = LinearLayout(context).apply {
@@ -135,7 +123,7 @@ class DashboardScreen(
                 )
             ),
             LinearLayout.LayoutParams(0, dp(140), 1f).apply {
-                rightMargin = dp(7)
+                rightMargin = dp(6)
             }
         )
 
@@ -150,13 +138,13 @@ class DashboardScreen(
                 )
             ),
             LinearLayout.LayoutParams(0, dp(140), 1f).apply {
-                leftMargin = dp(7)
+                leftMargin = dp(6)
             }
         )
 
         content.addView(
             firstRow,
-            marginParams(140, 12)
+            marginParams(140, 14)
         )
 
         val secondRow = LinearLayout(context).apply {
@@ -174,7 +162,7 @@ class DashboardScreen(
                 )
             ),
             LinearLayout.LayoutParams(0, dp(140), 1f).apply {
-                rightMargin = dp(7)
+                rightMargin = dp(6)
             }
         )
 
@@ -189,13 +177,13 @@ class DashboardScreen(
                 )
             ),
             LinearLayout.LayoutParams(0, dp(140), 1f).apply {
-                leftMargin = dp(7)
+                leftMargin = dp(6)
             }
         )
 
         content.addView(
             secondRow,
-            marginParams(140, 12)
+            marginParams(140, 14)
         )
 
         content.addView(
@@ -374,11 +362,7 @@ class DashboardScreen(
             }
 
             addView(
-                ModernIconView(
-                    context,
-                    "target",
-                    navy
-                ),
+                ModernIconView(context, "target", navy),
                 FrameLayout.LayoutParams(
                     dp(29),
                     dp(29),
@@ -517,6 +501,7 @@ class DashboardScreen(
         return frame
     }
 
+    // Wi-Fi icon and label have been completely removed.
     private fun deviceCard(): View {
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -531,7 +516,7 @@ class DashboardScreen(
                 24
             )
 
-            setPadding(dp(14), dp(10), dp(12), dp(10))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
 
         val left = LinearLayout(context).apply {
@@ -545,23 +530,21 @@ class DashboardScreen(
 
         status.addView(
             ModernIconView(context, "device", cyan),
-            LinearLayout.LayoutParams(dp(18), dp(18))
+            LinearLayout.LayoutParams(dp(20), dp(20))
         )
 
         status.addView(
-            text(
-                "Device Status",
-                14f,
-                muted
-            ).apply {
-                setPadding(dp(7), 0, 0, 0)
+            text("Device Status", 14f, muted).apply {
+                setPadding(dp(8), 0, 0, 0)
             }
         )
 
         left.addView(status)
 
         left.addView(
-            text("No device connected", 17f, white, true)
+            text("No device connected", 16f, white, true).apply {
+                setPadding(0, dp(4), 0, 0)
+            }
         )
 
         row.addView(
@@ -575,50 +558,27 @@ class DashboardScreen(
 
         row.addView(
             divider,
-            LinearLayout.LayoutParams(dp(1), dp(48))
+            LinearLayout.LayoutParams(dp(1), dp(42))
         )
 
         val battery = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(10), 0, dp(8), 0)
+            setPadding(dp(16), 0, 0, 0)
 
             addView(
-                ModernIconView(context, "battery", white),
-                LinearLayout.LayoutParams(dp(22), dp(22))
+                ModernIconView(context, "battery", cyan),
+                LinearLayout.LayoutParams(dp(25), dp(25))
             )
 
             addView(
-                text("—", 15f, white, true).apply {
-                    setPadding(dp(5), 0, 0, 0)
+                text("—", 16f, white, true).apply {
+                    setPadding(dp(7), 0, 0, 0)
                 }
             )
         }
 
         row.addView(battery)
-
-        val wifi = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-
-            addView(
-                ModernIconView(context, "wifi", cyan),
-                LinearLayout.LayoutParams(dp(20), dp(20))
-            )
-
-            addView(
-                text(
-                    "Wi-Fi",
-                    12f,
-                    cyan,
-                    true
-                ).apply {
-                    setPadding(dp(4), 0, 0, 0)
-                }
-            )
-        }
-
-        row.addView(wifi)
 
         return row
     }
@@ -650,11 +610,7 @@ class DashboardScreen(
             }
 
             addView(
-                ModernIconView(
-                    context,
-                    icon,
-                    Color.WHITE
-                ),
+                ModernIconView(context, icon, Color.WHITE),
                 FrameLayout.LayoutParams(
                     dp(42),
                     dp(42),
@@ -726,11 +682,7 @@ class DashboardScreen(
             }
 
             addView(
-                ModernIconView(
-                    context,
-                    "location",
-                    white
-                ),
+                ModernIconView(context, "location", white),
                 FrameLayout.LayoutParams(
                     dp(40),
                     dp(40),
@@ -812,19 +764,13 @@ class DashboardScreen(
                 setOnClickListener {
                     when (item.second) {
                         "Home" -> toast("Home")
-
-                        "Devices" ->
-                            toast("Devices coming soon.")
-
-                        "Activity" ->
-                            toast("Activity coming soon.")
-
-                        "Account" ->
-                            showAccount(
-                                displayName,
-                                email,
-                                onSignOut
-                            )
+                        "Devices" -> toast("Devices coming soon.")
+                        "Activity" -> toast("Activity coming soon.")
+                        "Account" -> showAccount(
+                            displayName,
+                            email,
+                            onSignOut
+                        )
                     }
                 }
             }
