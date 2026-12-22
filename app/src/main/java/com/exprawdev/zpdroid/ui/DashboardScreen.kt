@@ -80,14 +80,24 @@ class DashboardScreen(
 
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(16))
+            setPadding(0, dp(10), 0, dp(16))
         }
 
-        content.addView(header())
+        content.addView(
+            header(),
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                -2
+            ).apply {
+                leftMargin = dp(14)
+                rightMargin = dp(14)
+            }
+        )
 
+        // Full-width map: no outer border and no side margins.
         content.addView(
             mapCard(),
-            marginParams(300, 12)
+            marginParams(300, 12, 0)
         )
 
         content.addView(
@@ -264,25 +274,20 @@ class DashboardScreen(
 
     private fun mapCard(): View {
         val frame = FrameLayout(context).apply {
-            background = gradient(
-                intArrayOf(
-                    Color.rgb(0, 35, 90),
-                    Color.rgb(0, 10, 38)
-                ),
-                blue,
-                25
-            )
-            clipToOutline = true
-            elevation = dp(5).toFloat()
+            setBackgroundColor(Color.TRANSPARENT)
+            clipToOutline = false
+            elevation = 0f
         }
 
         val map = MapPreviewView(context)
 
+        // Map touches both screen edges.
         frame.addView(
             map,
-            FrameLayout.LayoutParams(-1, -1).apply {
-                setMargins(dp(5), dp(5), dp(5), dp(5))
-            }
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
         )
 
         val live = text(
@@ -692,13 +697,16 @@ class DashboardScreen(
 
     private fun marginParams(
         height: Int,
-        top: Int = 0
+        top: Int = 0,
+        horizontal: Int = 14
     ): LinearLayout.LayoutParams {
         return LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             dp(height)
         ).apply {
             topMargin = dp(top)
+            leftMargin = dp(horizontal)
+            rightMargin = dp(horizontal)
         }
     }
 }
