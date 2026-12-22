@@ -1,3 +1,4 @@
+
 package com.exprawdev.zpdroid.ui
 
 import android.content.Context
@@ -21,6 +22,7 @@ class DashboardScreen(
     private val white = Color.WHITE
     private val muted = Color.rgb(178, 204, 239)
     private val blue = Color.rgb(0, 126, 255)
+    private val cyan = Color.CYAN
 
     private fun dp(value: Int): Int =
         (value * context.resources.displayMetrics.density).toInt()
@@ -51,6 +53,19 @@ class DashboardScreen(
         ).apply {
             cornerRadius = dp(radius).toFloat()
             setStroke(dp(1), stroke)
+        }
+    }
+
+    private fun icon(
+        type: String,
+        color: Int = white,
+        size: Int = 28
+    ): ModernIconView {
+        return ModernIconView(context, type, color).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                dp(size),
+                dp(size)
+            )
         }
     }
 
@@ -94,7 +109,7 @@ class DashboardScreen(
             }
         )
 
-        // Full-width map: no outer border and no side margins.
+        // Full-width map without outer margins.
         content.addView(
             mapCard(),
             marginParams(300, 12, 0)
@@ -111,7 +126,7 @@ class DashboardScreen(
 
         firstRow.addView(
             featureCard(
-                "◉",
+                "camera",
                 "Remote Camera",
                 "Remote camera access",
                 intArrayOf(
@@ -126,7 +141,7 @@ class DashboardScreen(
 
         firstRow.addView(
             featureCard(
-                "♫",
+                "mic",
                 "Sound Around",
                 "Ambient sound access",
                 intArrayOf(
@@ -150,7 +165,7 @@ class DashboardScreen(
 
         secondRow.addView(
             featureCard(
-                "▦",
+                "keyboard",
                 "Typed Texts",
                 "Text activity",
                 intArrayOf(
@@ -165,7 +180,7 @@ class DashboardScreen(
 
         secondRow.addView(
             featureCard(
-                "▣",
+                "screen",
                 "Live Screen",
                 "Screen sharing",
                 intArrayOf(
@@ -217,14 +232,14 @@ class DashboardScreen(
             setPadding(0, dp(5), 0, dp(8))
         }
 
-        val logo = text("Z", 38f, Color.CYAN, true).apply {
+        val logo = text("Z", 38f, cyan, true).apply {
             gravity = Gravity.CENTER
             background = gradient(
                 intArrayOf(
                     Color.rgb(0, 65, 145),
                     Color.rgb(0, 15, 55)
                 ),
-                Color.CYAN,
+                cyan,
                 22
             )
         }
@@ -249,23 +264,43 @@ class DashboardScreen(
             LinearLayout.LayoutParams(0, -2, 1f)
         )
 
+        val notification = FrameLayout(context).apply {
+            addView(
+                ModernIconView(context, "bell", white),
+                FrameLayout.LayoutParams(
+                    dp(27),
+                    dp(27),
+                    Gravity.CENTER
+                )
+            )
+
+            setOnClickListener {
+                toast("No new notifications.")
+            }
+        }
+
         row.addView(
-            text("♟", 25f).apply {
-                gravity = Gravity.CENTER
-                setOnClickListener {
-                    toast("No new notifications.")
-                }
-            },
+            notification,
             LinearLayout.LayoutParams(dp(42), dp(55))
         )
 
+        val settings = FrameLayout(context).apply {
+            addView(
+                ModernIconView(context, "settings", white),
+                FrameLayout.LayoutParams(
+                    dp(29),
+                    dp(29),
+                    Gravity.CENTER
+                )
+            )
+
+            setOnClickListener {
+                toast("Settings coming soon.")
+            }
+        }
+
         row.addView(
-            text("⚙", 29f).apply {
-                gravity = Gravity.CENTER
-                setOnClickListener {
-                    toast("Settings coming soon.")
-                }
-            },
+            settings,
             LinearLayout.LayoutParams(dp(48), dp(55))
         )
 
@@ -281,7 +316,6 @@ class DashboardScreen(
 
         val map = MapPreviewView(context)
 
-        // Map touches both screen edges.
         frame.addView(
             map,
             FrameLayout.LayoutParams(
@@ -290,18 +324,36 @@ class DashboardScreen(
             )
         )
 
-        val live = text(
-            "▣  Live Location  ›",
-            15f,
-            Color.rgb(0, 50, 120),
-            true
-        ).apply {
+        val live = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+
             background = GradientDrawable().apply {
                 setColor(Color.WHITE)
                 cornerRadius = dp(30).toFloat()
             }
-            setPadding(dp(16), dp(10), dp(16), dp(10))
+
+            addView(
+                ModernIconView(
+                    context,
+                    "location",
+                    Color.rgb(0, 100, 210)
+                ),
+                LinearLayout.LayoutParams(dp(19), dp(19))
+            )
+
+            addView(
+                text(
+                    "Live Location  ›",
+                    14f,
+                    Color.rgb(0, 50, 120),
+                    true
+                ).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(7), 0, 0, 0)
+                }
+            )
         }
 
         frame.addView(
@@ -315,12 +367,25 @@ class DashboardScreen(
             }
         )
 
-        val target = text("◎", 30f, navy, true).apply {
-            gravity = Gravity.CENTER
+        val target = FrameLayout(context).apply {
             background = GradientDrawable().apply {
                 setColor(Color.WHITE)
                 shape = GradientDrawable.OVAL
             }
+
+            addView(
+                ModernIconView(
+                    context,
+                    "target",
+                    navy
+                ),
+                FrameLayout.LayoutParams(
+                    dp(29),
+                    dp(29),
+                    Gravity.CENTER
+                )
+            )
+
             setOnClickListener {
                 toast("Connect a device to see its location.")
             }
@@ -339,29 +404,50 @@ class DashboardScreen(
 
         val zoom = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+
             background = GradientDrawable().apply {
                 setColor(Color.WHITE)
                 cornerRadius = dp(14).toFloat()
             }
         }
 
+        val zoomIn = FrameLayout(context).apply {
+            addView(
+                ModernIconView(context, "plus", navy),
+                FrameLayout.LayoutParams(
+                    dp(23),
+                    dp(23),
+                    Gravity.CENTER
+                )
+            )
+
+            setOnClickListener {
+                map.zoomIn()
+            }
+        }
+
         zoom.addView(
-            text("+", 30f, navy, true).apply {
-                gravity = Gravity.CENTER
-                setOnClickListener {
-                    map.zoomIn()
-                }
-            },
+            zoomIn,
             LinearLayout.LayoutParams(dp(52), dp(48))
         )
 
+        val zoomOut = FrameLayout(context).apply {
+            addView(
+                ModernIconView(context, "minus", navy),
+                FrameLayout.LayoutParams(
+                    dp(23),
+                    dp(23),
+                    Gravity.CENTER
+                )
+            )
+
+            setOnClickListener {
+                map.zoomOut()
+            }
+        }
+
         zoom.addView(
-            text("−", 30f, navy, true).apply {
-                gravity = Gravity.CENTER
-                setOnClickListener {
-                    map.zoomOut()
-                }
-            },
+            zoomOut,
             LinearLayout.LayoutParams(dp(52), dp(48))
         )
 
@@ -379,19 +465,34 @@ class DashboardScreen(
         val address = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(10), dp(12), dp(10))
+
             background = GradientDrawable().apply {
                 setColor(0xD91A2D48.toInt())
                 cornerRadius = dp(18).toFloat()
             }
 
-            addView(
+            val firstLine = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+
+            firstLine.addView(
+                ModernIconView(context, "location", cyan),
+                LinearLayout.LayoutParams(dp(19), dp(19))
+            )
+
+            firstLine.addView(
                 text(
-                    "⌖  Device location unavailable",
+                    "Device location unavailable",
                     14f,
                     white,
                     true
-                )
+                ).apply {
+                    setPadding(dp(8), 0, 0, 0)
+                }
             )
+
+            addView(firstLine)
 
             addView(
                 text(
@@ -420,6 +521,7 @@ class DashboardScreen(
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+
             background = gradient(
                 intArrayOf(
                     Color.rgb(7, 35, 78),
@@ -428,6 +530,7 @@ class DashboardScreen(
                 Color.rgb(0, 115, 255),
                 24
             )
+
             setPadding(dp(14), dp(10), dp(12), dp(10))
         }
 
@@ -435,9 +538,27 @@ class DashboardScreen(
             orientation = LinearLayout.VERTICAL
         }
 
-        left.addView(
-            text("●  Device Status", 14f, muted)
+        val status = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        status.addView(
+            ModernIconView(context, "device", cyan),
+            LinearLayout.LayoutParams(dp(18), dp(18))
         )
+
+        status.addView(
+            text(
+                "Device Status",
+                14f,
+                muted
+            ).apply {
+                setPadding(dp(7), 0, 0, 0)
+            }
+        )
+
+        left.addView(status)
 
         left.addView(
             text("No device connected", 17f, white, true)
@@ -457,18 +578,47 @@ class DashboardScreen(
             LinearLayout.LayoutParams(dp(1), dp(48))
         )
 
-        row.addView(
-            text("▣  —", 17f, white, true).apply {
-                gravity = Gravity.CENTER
-                setPadding(dp(12), 0, dp(8), 0)
-            }
-        )
+        val battery = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(10), 0, dp(8), 0)
 
-        row.addView(
-            text("⌁  Wi-Fi", 14f, Color.CYAN, true).apply {
-                gravity = Gravity.CENTER
-            }
-        )
+            addView(
+                ModernIconView(context, "battery", white),
+                LinearLayout.LayoutParams(dp(22), dp(22))
+            )
+
+            addView(
+                text("—", 15f, white, true).apply {
+                    setPadding(dp(5), 0, 0, 0)
+                }
+            )
+        }
+
+        row.addView(battery)
+
+        val wifi = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+
+            addView(
+                ModernIconView(context, "wifi", cyan),
+                LinearLayout.LayoutParams(dp(20), dp(20))
+            )
+
+            addView(
+                text(
+                    "Wi-Fi",
+                    12f,
+                    cyan,
+                    true
+                ).apply {
+                    setPadding(dp(4), 0, 0, 0)
+                }
+            )
+        }
+
+        row.addView(wifi)
 
         return row
     }
@@ -492,22 +642,30 @@ class DashboardScreen(
             }
         }
 
-        val iconBox = TextView(context).apply {
-            text = icon
-            textSize = 39f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-
+        val iconBox = FrameLayout(context).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(0x553FFFFF)
                 setStroke(dp(1), 0x88FFFFFF.toInt())
             }
+
+            addView(
+                ModernIconView(
+                    context,
+                    icon,
+                    Color.WHITE
+                ),
+                FrameLayout.LayoutParams(
+                    dp(42),
+                    dp(42),
+                    Gravity.CENTER
+                )
+            )
         }
 
         card.addView(
             iconBox,
-            LinearLayout.LayoutParams(dp(70), dp(70))
+            LinearLayout.LayoutParams(dp(64), dp(64))
         )
 
         val labels = LinearLayout(context).apply {
@@ -520,7 +678,11 @@ class DashboardScreen(
         )
 
         labels.addView(
-            text(description, 11f, Color.rgb(225, 238, 255))
+            text(
+                description,
+                11f,
+                Color.rgb(225, 238, 255)
+            )
         )
 
         card.addView(
@@ -548,7 +710,7 @@ class DashboardScreen(
                     Color.rgb(0, 100, 220),
                     Color.rgb(0, 35, 105)
                 ),
-                Color.CYAN,
+                cyan,
                 22
             )
 
@@ -557,11 +719,29 @@ class DashboardScreen(
             }
         }
 
+        val iconBox = FrameLayout(context).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0x553FFFFF)
+            }
+
+            addView(
+                ModernIconView(
+                    context,
+                    "location",
+                    white
+                ),
+                FrameLayout.LayoutParams(
+                    dp(40),
+                    dp(40),
+                    Gravity.CENTER
+                )
+            )
+        }
+
         row.addView(
-            text("🗺", 42f).apply {
-                gravity = Gravity.CENTER
-            },
-            LinearLayout.LayoutParams(dp(76), dp(72))
+            iconBox,
+            LinearLayout.LayoutParams(dp(64), dp(64))
         )
 
         val labels = LinearLayout(context).apply {
@@ -616,10 +796,10 @@ class DashboardScreen(
         }
 
         val items = listOf(
-            Triple("⌂", "Home", true),
-            Triple("▣", "Devices", false),
-            Triple("▥", "Activity", false),
-            Triple("●", "Account", false)
+            Triple("home", "Home", true),
+            Triple("devices", "Devices", false),
+            Triple("activity", "Activity", false),
+            Triple("account", "Account", false)
         )
 
         items.forEach { item ->
@@ -649,22 +829,26 @@ class DashboardScreen(
                 }
             }
 
+            val selectedColor =
+                if (item.third) cyan else muted
+
             tab.addView(
-                text(
+                ModernIconView(
+                    context,
                     item.first,
-                    29f,
-                    if (item.third) Color.CYAN else muted,
-                    true
-                ).apply {
-                    gravity = Gravity.CENTER
-                }
+                    selectedColor
+                ),
+                LinearLayout.LayoutParams(
+                    dp(25),
+                    dp(25)
+                )
             )
 
             tab.addView(
                 text(
                     item.second,
                     13f,
-                    if (item.third) Color.CYAN else muted,
+                    selectedColor,
                     true
                 ).apply {
                     gravity = Gravity.CENTER
