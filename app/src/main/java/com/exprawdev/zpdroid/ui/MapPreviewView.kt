@@ -13,14 +13,80 @@ class MapPreviewView(context: Context) : FrameLayout(context) {
 
     private val mapWebView = WebView(context)
 
+    private val mapHtml = """
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta name="viewport"
+                content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+            <link rel="stylesheet"
+                href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+            <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+            <style>
+                html, body, #map {
+                    margin: 0;
+                    padding: 0;
+                    width: 100%;
+                    height: 100%;
+                    overflow: hidden;
+                    background: #0a1220;
+                }
+
+                .leaflet-control-attribution {
+                    background: rgba(10,18,32,0.75) !important;
+                    color: #b8c7d9 !important;
+                    font-size: 9px !important;
+                }
+
+                .leaflet-control-attribution a {
+                    color: #64b5f6 !important;
+                }
+
+                .leaflet-control-attribution img,
+                .leaflet-control-attribution a[href*="leafletjs"] {
+                    display: none !important;
+                }
+
+                .leaflet-control-zoom {
+                    display: none !important;
+                }
+            </style>
+        </head>
+
+        <body>
+            <div id="map"></div>
+
+            <script>
+                var map = L.map('map', {
+                    zoomControl: false
+                }).setView([-2.5, 118.0], 4);
+
+                L.tileLayer(
+                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    {
+                        maxZoom: 19,
+                        attribution:
+                        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+                    }
+                ).addTo(map);
+
+                window.addEventListener('resize', function() {
+                    map.invalidateSize(true);
+                });
+            </script>
+        </body>
+        </html>
+    """.trimIndent()
+
     init {
         setBackgroundColor(Color.rgb(10, 18, 32))
 
         mapWebView.settings.javaScriptEnabled = true
         mapWebView.settings.domStorageEnabled = true
         mapWebView.settings.loadsImagesAutomatically = true
-        mapWebView.settings.mixedContentMode =
-            android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
         mapWebView.setBackgroundColor(Color.rgb(10, 18, 32))
         mapWebView.webChromeClient = WebChromeClient()
@@ -76,85 +142,4 @@ class MapPreviewView(context: Context) : FrameLayout(context) {
             null
         )
     }
-
-    private val mapHtml = """
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <meta name="viewport"
-                content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-
-            <link rel="stylesheet"
-                href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-
-            <script
-                src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
-            </script>
-
-            <style>
-                html, body {
-                    margin: 0;
-                    padding: 0;
-                    width: 100%;
-                    height: 100%;
-                    overflow: hidden;
-                    background: #0a1220;
-                }
-
-                #map {
-                    width: 100%;
-                    height: 100%;
-                    background: #0a1220;
-                }
-
-                .leaflet-control-attribution {
-                    background: rgba(10, 18, 32, 0.75) !important;
-                    color: #b8c7d9 !important;
-                    font-size: 9px !important;
-                    border-radius: 4px 0 0 0;
-                }
-
-                .leaflet-control-attribution a {
-                    color: #64b5f6 !important;
-                }
-
-                .leaflet-control-attribution img,
-                .leaflet-control-attribution a[href*="leafletjs"] {
-                    display: none !important;
-                }
-
-                .leaflet-control-attribution {
-                    padding-left: 4px !important;
-                }
-
-                .leaflet-control-zoom {
-                    display: none !important;
-                }
-            </style>
-        </head>
-
-        <body>
-            <div id="map"></div>
-
-            <script>
-                var map = L.map('map', {
-                    zoomControl: false,
-                    attributionControl: true
-                }).setView([-2.5, 118.0], 4);
-
-                L.tileLayer(
-                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    {
-                        maxZoom: 19,
-                        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
-                    }
-                ).addTo(map);
-
-                window.addEventListener('resize', function() {
-                    map.invalidateSize(true);
-                });
-            </script>
-        </body>
-        </html>
-    """.trimIndent()
 }
