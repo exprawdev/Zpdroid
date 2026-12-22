@@ -11,145 +11,150 @@ import android.widget.FrameLayout
 
 class MapPreviewView(context: Context) : FrameLayout(context) {
 
-    private val map = WebView(context)
+    private val mapWebView = WebView(context)
 
     init {
-        setBackgroundColor(Color.TRANSPARENT)
-        clipToOutline = true
+        setBackgroundColor(Color.rgb(10, 18, 32))
 
-        map.apply {
-            setBackgroundColor(Color.rgb(5, 17, 38))
+        mapWebView.settings.javaScriptEnabled = true
+        mapWebView.settings.domStorageEnabled = true
+        mapWebView.settings.loadsImagesAutomatically = true
+        mapWebView.settings.mixedContentMode =
+            android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.loadsImagesAutomatically = true
-            settings.userAgentString =
-                "${settings.userAgentString} Zpdroid/0.1.0"
+        mapWebView.setBackgroundColor(Color.rgb(10, 18, 32))
+        mapWebView.webChromeClient = WebChromeClient()
 
-            webChromeClient = WebChromeClient()
-            webViewClient = object : WebViewClient() {
-                override fun onPageFinished(
-                    view: WebView?,
-                    url: String?
-                ) {
-                    super.onPageFinished(view, url)
+        mapWebView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(
+                view: WebView?,
+                url: String?
+            ) {
+                super.onPageFinished(view, url)
 
-                    view?.evaluateJavascript(
-                        "setTimeout(function(){ map.invalidateSize(true); }, 250);",
-                        null
-                    )
-                }
-            }
-
-            isVerticalScrollBarEnabled = false
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = OVER_SCROLL_NEVER
-
-            setOnTouchListener { view, event ->
-                if (
-                    event.action == MotionEvent.ACTION_DOWN ||
-                    event.action == MotionEvent.ACTION_MOVE
-                ) {
-                    view.parent?.requestDisallowInterceptTouchEvent(true)
-                }
-                false
+                mapWebView.evaluateJavascript(
+                    "if(window.map){map.invalidateSize(true);}",
+                    null
+                )
             }
         }
 
         addView(
-            map,
+            mapWebView,
             LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.MATCH_PARENT
             )
         )
 
-        loadMap()
-    }
-
-    private fun loadMap() {
-        val html = """
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <meta name="viewport"
-                    content="width=device-width, initial-scale=1.0">
-
-                <link rel="stylesheet"
-                    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-
-                <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-                <style>
-                    html, body, #map {
-                        width: 100%;
-                        height: 100%;
-                        margin: 0;
-                        padding: 0;
-                        overflow: hidden;
-                        background: #051126;
-                    }
-
-                    .leaflet-container {
-                        background: #051126;
-                        font-family: sans-serif;
-                    }
-
-                    .leaflet-control-attribution {
-                        font-size: 9px;
-                    }
-                </style>
-            </head>
-
-            <body>
-                <div id="map"></div>
-
-                <script>
-                    var map = L.map('map', {
-                        zoomControl: false,
-                        attributionControl: true
-                    }).setView([-2.5, 118.0], 4);
-
-                    L.tileLayer(
-                        'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-                        {
-                            subdomains: 'abcd',
-                            maxZoom: 19,
-                            attribution:
-                                '&copy; OpenStreetMap contributors &copy; CARTO'
-                        }
-                    ).addTo(map);
-
-                    window.zoomIn = function() {
-                        map.zoomIn();
-                    };
-
-                    window.zoomOut = function() {
-                        map.zoomOut();
-                    };
-
-                    window.addEventListener('resize', function() {
-                        map.invalidateSize(true);
-                    });
-                </script>
-            </body>
-            </html>
-        """.trimIndent()
-
-        map.loadDataWithBaseURL(
+        mapWebView.loadDataWithBaseURL(
             "https://www.openstreetmap.org/",
-            html,
+            mapHtml,
             "text/html",
             "UTF-8",
             null
         )
     }
 
+    override fun onInterceptTouchEvent(
+        event: MotionEvent
+    ): Boolean {
+        parent?.requestDisallowInterceptTouchEvent(true)
+        return false
+    }
+
     fun zoomIn() {
-        map.evaluateJavascript("window.zoomIn()", null)
+        mapWebView.evaluateJavascript(
+            "if(window.map){map.zoomIn();}",
+            null
+        )
     }
 
     fun zoomOut() {
-        map.evaluateJavascript("window.zoomOut()", null)
+        mapWebView.evaluateJavascript(
+            "if(window.map){map.zoomOut();}",
+            null
+        )
     }
+
+    private val mapHtml = """
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta name="viewport"
+                content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+
+            <link rel="stylesheet"
+                href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+            <script
+                src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
+            </script>
+
+            <style>
+                html, body {
+                    margin: 0;
+                    padding: 0;
+                    width: 100%;
+                    height: 100%;
+                    overflow: hidden;
+                    background: #0a1220;
+                }
+
+                #map {
+                    width: 100%;
+                    height: 100%;
+                    background: #0a1220;
+                }
+
+                .leaflet-control-attribution {
+                    background: rgba(10, 18, 32, 0.75) !important;
+                    color: #b8c7d9 !important;
+                    font-size: 9px !important;
+                    border-radius: 4px 0 0 0;
+                }
+
+                .leaflet-control-attribution a {
+                    color: #64b5f6 !important;
+                }
+
+                .leaflet-control-attribution img,
+                .leaflet-control-attribution a[href*="leafletjs"] {
+                    display: none !important;
+                }
+
+                .leaflet-control-attribution {
+                    padding-left: 4px !important;
+                }
+
+                .leaflet-control-zoom {
+                    display: none !important;
+                }
+            </style>
+        </head>
+
+        <body>
+            <div id="map"></div>
+
+            <script>
+                var map = L.map('map', {
+                    zoomControl: false,
+                    attributionControl: true
+                }).setView([-2.5, 118.0], 4);
+
+                L.tileLayer(
+                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    {
+                        maxZoom: 19,
+                        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+                    }
+                ).addTo(map);
+
+                window.addEventListener('resize', function() {
+                    map.invalidateSize(true);
+                });
+            </script>
+        </body>
+        </html>
+    """.trimIndent()
 }
