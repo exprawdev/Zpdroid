@@ -18,7 +18,8 @@ class MapPreviewView(context: Context) : FrameLayout(context) {
         <html>
         <head>
             <meta name="viewport"
-                content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+                content="width=device-width, initial-scale=1.0,
+                maximum-scale=1.0, user-scalable=no">
 
             <link rel="stylesheet"
                 href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -26,6 +27,10 @@ class MapPreviewView(context: Context) : FrameLayout(context) {
             <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
             <style>
+                * {
+                    box-sizing: border-box;
+                }
+
                 html, body, #map {
                     margin: 0;
                     padding: 0;
@@ -35,47 +40,105 @@ class MapPreviewView(context: Context) : FrameLayout(context) {
                     background: #0a1220;
                 }
 
+                .leaflet-control-zoom,
                 .leaflet-control-attribution {
-                    background: rgba(10,18,32,0.75) !important;
-                    color: #b8c7d9 !important;
-                    font-size: 9px !important;
-                }
-
-                .leaflet-control-attribution a {
-                    color: #64b5f6 !important;
-                }
-
-                .leaflet-control-attribution img,
-                .leaflet-control-attribution a[href*="leafletjs"] {
                     display: none !important;
                 }
 
-                .leaflet-control-zoom {
-                    display: none !important;
+                .map-error {
+                    position: absolute;
+                    inset: 0;
+                    display: none;
+                    align-items: center;
+                    justify-content: center;
+                    background: #0a1220;
+                    color: #aabbd0;
+                    font: 14px sans-serif;
+                    text-align: center;
+                    padding: 24px;
+                    z-index: 1000;
                 }
             </style>
         </head>
 
         <body>
             <div id="map"></div>
+            <div id="mapError" class="map-error">
+                Map unavailable. Check your internet connection.
+            </div>
 
             <script>
-                var map = L.map('map', {
-                    zoomControl: false
-                }).setView([-2.5, 118.0], 4);
+                var map = null;
+                var tileLayer = null;
+                var loadedTiles = 0;
+                var failedTiles = 0;
 
-                L.tileLayer(
-                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    {
-                        maxZoom: 19,
-                        attribution:
-                        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+                function showError() {
+                    if (loadedTiles === 0 && failedTiles > 0) {
+                        document.getElementById('mapError').style.display =
+                            'flex';
                     }
-                ).addTo(map);
+                }
+
+                function initializeMap() {
+                    if (typeof L === 'undefined') {
+                        showError();
+                        return;
+                    }
+
+                    map = L.map('map', {
+                        zoomControl: false,
+                        attributionControl: true,
+                        preferCanvas: true
+                    }).setView([-2.5, 118.0], 4);
+
+                    tileLayer = L.tileLayer(
+                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        {
+                            maxZoom: 19,
+                            attribution:
+                            '&copy; OpenStreetMap contributors',
+                            crossOrigin: true
+                        }
+                    );
+
+                    tileLayer.on('tileload', function() {
+                        loadedTiles++;
+                        document.getElementById('mapError').style.display =
+                            'none';
+                    });
+
+                    tileLayer.on('tileerror', function() {
+                        failedTiles++;
+                        if (loadedTiles === 0) {
+                            setTimeout(showError, 1500);
+                        }
+                    });
+
+                    tileLayer.addTo(map);
+
+                    setTimeout(function() {
+                        map.invalidateSize(true);
+                    }, 300);
+
+                    setTimeout(function() {
+                        map.invalidateSize(true);
+                    }, 1000);
+                }
 
                 window.addEventListener('resize', function() {
-                    map.invalidateSize(true);
+                    if (map) {
+                        map.invalidateSize(true);
+                    }
                 });
+
+                window.addEventListener('orientationchange', function() {
+                    setTimeout(function() {
+                        if (map) map.invalidateSize(true);
+                    }, 500);
+                });
+
+                initializeMap();
             </script>
         </body>
         </html>
@@ -87,6 +150,8 @@ class MapPreviewView(context: Context) : FrameLayout(context) {
         mapWebView.settings.javaScriptEnabled = true
         mapWebView.settings.domStorageEnabled = true
         mapWebView.settings.loadsImagesAutomatically = true
+        mapWebView.settings.useWideViewPort = true
+        mapWebView.settings.loadWithOverviewMode = true
 
         mapWebView.setBackgroundColor(Color.rgb(10, 18, 32))
         mapWebView.webChromeClient = WebChromeClient()
